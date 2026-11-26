@@ -273,6 +273,34 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .study-audio > :not(.transcript) { flex: none; }
 .study-audio .transcript { flex: 1; min-height: 0; max-height: none; }
 .study-tabs { flex: none; }
+/* 左栏「原文朗读 / 讲解视频」切换 + 讲解视频 */
+.study-h .seg button { font-size: 14px; }
+.study-audio[hidden] { display: none !important; }
+.lec-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+.lec-video iframe, .lec-video #ytp { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.lec-bar { gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.lec-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font-size: 14px; }
+.lec-end[hidden] { display: none; }
+.lec-none { line-height: 1.8; padding: 8px 4px; }
+.lec-notes { margin-bottom: 20px; padding: 10px 14px; border: 1px solid var(--line-2); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--sunk); }
+.lec-notes > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.lec-notes > summary::-webkit-details-marker { display: none; }
+.lec-notes > summary::before { content: "▸"; color: var(--muted); }
+.lec-notes[open] > summary::before { content: "▾"; }
+.lec-notes[open] > summary { margin-bottom: 6px; }
+.lec-notes .md h3 { font-size: 15px; margin: 14px 0 6px; }
+.lec-ts { border: 1px solid var(--accent); background: none; color: var(--accent); border-radius: 999px; padding: 0 7px; font-size: 12px; margin-left: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lec-ts:hover { background: var(--accent-soft); }
+.lec-stress { margin-left: 6px; cursor: help; }
+.lec-mine { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
+.lec-edit { margin: 4px 0 8px; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: 8px; background: var(--sunk); }
+.lec-edit[hidden], #lecEditBtn[hidden] { display: none; }
+.lec-edit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lec-edit-row b { width: 2.6em; }
+.lec-edit-t { width: 6.5em; text-align: center; font-variant-numeric: tabular-nums; cursor: text; }
+.lec-edit-q { margin: 4px 0 10px 3.2em; color: var(--muted); line-height: 1.6; }
+.lec-edit-foot { gap: 8px; flex-wrap: wrap; }
+@media (max-width: 960px) { .study-h .small#leftHint { display: none; } }
 .study-body > [hidden] { display: none !important; }
 .study-body { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; margin-right: -4px; }
 .study-body > .chat:not([hidden]) { display: flex; flex-direction: column; height: 100%; max-height: none; }
@@ -309,6 +337,8 @@ audio { width: 100%; margin-bottom: 8px; }
 .line.has-note .ln-note { color: var(--accent); }
 .line.has-note .ts { color: var(--accent); font-weight: 600; }
 .ln-note:hover { background: var(--accent-soft); color: var(--accent); }
+.ln-ask { font-size: 12px; font-weight: 600; padding: 1px 6px; margin-right: -8px; }
+.line:hover .ln-ask { color: var(--accent); }
 @media (hover: none) { .ln-note { opacity: .55; } }
 .note-here-row { margin-top: 8px; gap: 10px; }
 .note-here { border-color: var(--accent); color: var(--accent); font-weight: 600; }

@@ -91,10 +91,11 @@ const audioUrls = {};
 export async function loadPoint(id) {
   if (ENV.local) {
     const d = await fetch(`/api/point/${id}`).then((r) => r.json());
-    return { segments: d.segments || [], audio: d.audio ? `/audio/${id}.mp3` : null };
+    return { segments: d.segments || [], fixed: !!d.fixed, audio: d.audio ? `/audio/${id}.mp3` : null };
   }
   const txt = await repoFile(`data/points/${id}.json`, "text");
-  return { segments: txt ? JSON.parse(txt).segments || [] : [], audio: true }; // 音频单独懒加载
+  const j = txt ? JSON.parse(txt) : {};
+  return { segments: j.segments || [], fixed: !!j.fixed, audio: true }; // 音频单独懒加载
 }
 export async function loadAudio(id) {
   if (ENV.local) return `/audio/${id}.mp3`;

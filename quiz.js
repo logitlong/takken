@@ -1,7 +1,10 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f963d86b65";
-import { loadKakomon } from "./store.js?v=f963d86b65";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=c2ad5453cd";
+import { loadKakomon } from "./store.js?v=c2ad5453cd";
+// 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
+const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
+const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
 
 let C; // 由 app.js 注入：{ S, save, touchDay, $, esc, md, addDays, today, lawHtml, linkLaws, ai, askAI }
 export function initKK(ctx) { C = ctx; }
@@ -438,7 +441,7 @@ async function submitMock(timeout) {
   mock.done = true; mock.timeout = timeout;
   mock.secs = Math.min(mock.limit, Math.round((Date.now() - mock.t0) / 1000));
   let score = 0;
-  for (const k of mock.keys) { const q = D.byId[k], ok = mock.ans[k] === q.answer; if (ok) score++; record(k, ok, q.points); }
+  for (const k of mock.keys) { const q = D.byId[k], ok = isRight(q, mock.ans[k]); if (ok) score++; record(k, ok, q.points); }
   mock.score = score;
   mocks().push({ t: Math.floor(Date.now() / 1000), title: mock.title, score, n: mock.keys.length, secs: mock.secs });
   C.save();
@@ -448,7 +451,7 @@ async function submitMock(timeout) {
 function viewMockResult(D) {
   const { $, esc } = C;
   const n = mock.keys.length;
-  const byBook = BOOKS.map((b) => { const ks = mock.keys.filter((k) => D.byId[k].book === b.id); return { b, n: ks.length, ok: ks.filter((k) => mock.ans[k] === D.byId[k].answer).length }; }).filter((x) => x.n);
+  const byBook = BOOKS.map((b) => { const ks = mock.keys.filter((k) => D.byId[k].book === b.id); return { b, n: ks.length, ok: ks.filter((k) => isRight(D.byId[k], mock.ans[k])).length }; }).filter((x) => x.n);
   $("#app").innerHTML = `<div class="crumbs"><a href="#/kk">过去问</a> › ${esc(mock.title)}</div><h1>模考结果${mock.timeout ? `<span class="muted small">　时间到，自动交卷</span>` : ""}</h1>
   <div class="stats">
     <div class="stat"><div class="v">${mock.score}<span class="muted small"> / ${n}</span></div><div class="k">得分</div></div>
@@ -461,8 +464,8 @@ function viewMockResult(D) {
       return `<div class="hrow"><span class="hl">${esc(x.b.title)}</span><div class="hbar single"><i class="${okGoal ? "ok" : "ng"}" style="width:${(x.ok / x.n) * 100}%"></i><b class="goal" style="left:${(goal / x.n) * 100}%" title="目标 ${goal}"></b></div><span class="hv">${x.ok}/${x.n}</span><span class="small ${okGoal ? "" : "muted"}" style="width:110px">${okGoal ? "✓ 达到" : "差"} 目标 ${goal}</span></div>`; }).join("")}
     <p class="small muted" style="margin:8px 0 0">合格目标（满分 50）：権利関係 ${TARGET.kenri}/14 · 宅建業法 ${TARGET.gyoho}/20 · 法令上の制限 ${TARGET.hourei}/8 · 税・その他 ${TARGET.zei}/8，合计 ${Object.values(TARGET).reduce((a, b) => a + b)} 分，留出近年合格线的余量。竖线 = 按题数折算的目标。</p></div>
   <div class="card">${mock.keys.map((k, i) => { const q = D.byId[k], a = mock.ans[k];
-    return `<div class="hrow kk-row"><span>${a === q.answer ? '<i class="rk ok">○</i>' : '<i class="rk ng">×</i>'}</span><span class="hl">第 ${i + 1} 题 · ${esc(D.exams[q.exam])} 問${q.no}</span>
-      <span class="small muted" style="flex:1">你选 ${a || "—"} · 正解 ${q.answer}</span><button class="btn sm" data-rv="${i}">看解析</button></div>`; }).join("")}</div>
+    return `<div class="hrow kk-row"><span>${isRight(q, a) ? '<i class="rk ok">○</i>' : '<i class="rk ng">×</i>'}</span><span class="hl">第 ${i + 1} 题 · ${esc(D.exams[q.exam])} 問${q.no}</span>
+      <span class="small muted" style="flex:1">你选 ${a || "—"} · 正解 ${ansText(q)}</span><button class="btn sm" data-rv="${i}">看解析</button></div>`; }).join("")}</div>
   <div class="row"><button class="btn primary" id="rvAll">逐题看解析</button><a class="btn" href="#/kk">回过去问</a></div>`;
   const review = (i) => { start("q", mock.keys, `${mock.title} 复盘`, { preset: { ...mock.ans } }); run.i = i; run.picked = run.preset[mock.keys[i]] ?? 0; viewRun(); };
   $("#rvAll").onclick = () => review(0);
@@ -498,7 +501,7 @@ export async function viewRun() {
         return `<div class="kk-item ${shown ? (s.ok ? "ok" : "ng") : ""}" lang="ja"><b>${esc(it.label)}</b> ${nl(it.text)}${shown ? ` <span class="mk">${s.ok ? "○" : "×"}</span>` : ""}</div>`;
       }).join("")}</div>` : ""}
       <div class="kk-choices">${q.choices.map((c, i) => {
-        const n = i + 1, cls = !shown ? "" : n === q.answer ? "right" : n === ans ? "wrong" : "dim";
+        const n = i + 1, cls = !shown ? "" : isRight(q, n) ? "right" : n === ans ? "wrong" : "dim";
         const s = q.type === "single" ? q.statements[i] : null;
         return `<button class="kk-choice ${cls}" data-c="${n}" ${shown ? "disabled" : ""}><b>${n}</b><span lang="ja">${nl(c)}</span>${shown && s ? `<span class="mk">${s.ok ? "○" : "×"}</span>` : ""}</button>`;
       }).join("")}</div>
@@ -552,7 +555,7 @@ function askAbout(D, key, pts) {
   if (isQ(key)) {
     const q = D.byId[key], a = run.picked;
     const items = q.items?.length ? q.items.map((it) => `${it.label}　${it.text}`).join("\n") + "\n" : "";
-    C.askAI(pts, `我在做过去问 ${D.exams[q.exam]} 問${q.no}：\n【题目】${strip(q.stem)}\n${items}【选项】\n${q.choices.map((c, i) => `${i + 1}　${c}`).join("\n")}\n【正解】${q.answer}　【我的答案】${a || "没答"}\n请讲解这道题：每个选项为什么对或错、考的是哪条规则，以及我${a === q.answer ? "还有哪里可能没真正弄懂" : "错在哪里、下次怎么避免"}。`);
+    C.askAI(pts, `我在做过去问 ${D.exams[q.exam]} 問${q.no}：\n【题目】${strip(q.stem)}\n${items}【选项】\n${q.choices.map((c, i) => `${i + 1}　${c}`).join("\n")}\n【正解】${ansText(q)}${q.note ? `（${q.note}）` : ""}　【我的答案】${a || "没答"}\n请讲解这道题：每个选项为什么对或错、考的是哪条规则，以及我${isRight(q, a) ? "还有哪里可能没真正弄懂" : "错在哪里、下次怎么避免"}。`);
   } else {
     const x = D.stById[key], q = x.q;
     const text = q.type === "single" ? q.choices[x.i] : q.items[x.i]?.text;
@@ -570,10 +573,10 @@ function stmtHtml(s, pts, full) {
 }
 function explainQ(q, ans) {
   const { esc } = C;
-  const right = ans === q.answer;
+  const right = isRight(q, ans);
   const last = run.i >= run.keys.length - 1;
   return `<div class="card kk-exp ${right ? "ok" : "ng"}">
-    <div class="kk-verdict">${right ? '<i class="rk ok">○</i> 答对了' : ans ? `<i class="rk ng">×</i> 答错了（你选 ${ans}）` : '<i class="rk ng">×</i> 没作答'}　正解：<b>${q.answer}</b></div>
+    <div class="kk-verdict">${right ? '<i class="rk ok">○</i> 答对了' : ans ? `<i class="rk ng">×</i> 答错了（你选 ${ans}）` : '<i class="rk ng">×</i> 没作答'}　正解：<b>${ansText(q)}</b>${q.note ? `<div class="small muted">${esc(q.note)}</div>` : ""}</div>
     ${q.takeaway ? `<p class="kk-take">${esc(q.takeaway)}</p>` : ""}
     ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(q.lawChange)}</div>` : ""}
     ${q.statements.map((s) => stmtHtml(s, s.points?.length ? s.points : q.points, false)).join("")}
@@ -581,8 +584,8 @@ function explainQ(q, ans) {
   </div>`;
 }
 function answerQ(q, n) {
-  run.picked = n; run.res.push(n === q.answer);
-  record(q.id, n === q.answer, q.points); C.save();
+  run.picked = n; run.res.push(isRight(q, n));
+  record(q.id, isRight(q, n), q.points); C.save();
   viewRun();
   document.querySelector(".kk-exp")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }

@@ -1,9 +1,11 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f963d86b65";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=c2ad5453cd";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=f963d86b65";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=f963d86b65";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=f963d86b65";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=f963d86b65";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=c2ad5453cd";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=c2ad5453cd";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=c2ad5453cd";
+import { mountLecture } from "./lecture.js?v=c2ad5453cd";
+import { loadData } from "./store.js?v=c2ad5453cd";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=c2ad5453cd";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -329,7 +331,7 @@ async function viewPoint(id, opts = {}) {
   <div class="phead">
     <div class="spacer"><h1>第${pt.n}ポイント　${ja(pt.title)}</h1></div>
     <div class="row">
-      <span id="impBox" class="imp-box"></span>
+      <span id="impBox" class="imp-box"></span><span id="lecStress"></span>
       <div class="seg" id="stSeg">${[["new", "未学"], ["learning", "学习中"], ["mastered", "已掌握"]].map(([k, v]) => `<button data-st="${k}" class="${p.status === k ? "on " + k : ""}">${v}</button>`).join("")}</div>
     </div>
   </div>
@@ -337,15 +339,17 @@ async function viewPoint(id, opts = {}) {
     <button class="btn sm" data-rate="forgot">忘了</button><button class="btn sm" data-rate="vague">模糊</button><button class="btn sm primary" data-rate="good">记得</button></div></div>` : ""}
   <div class="study">
     <section class="card study-l">
-      <div class="study-h"><b>原文朗读</b><span class="small muted">听一句、对照右边讲义看一句</span></div>
+      <div class="study-h"><div class="seg" id="leftSeg"><button data-left="audio">原文朗读</button><button data-left="lec">讲解视频</button></div>
+        <span class="small muted" id="leftHint"></span></div>
       <div id="tab-audio" class="study-audio"><div class="empty">加载中…</div></div>
+      <div id="tab-lec" class="study-audio" hidden></div>
     </section>
     <section class="card study-r">
       <div class="tabs study-tabs">
         <button data-tab="explain">中文讲义</button><button data-tab="cards">闪卡</button><button data-tab="kk">真题</button><button data-tab="notes">笔记</button><button data-tab="chat">AI 老师</button>
       </div>
       <div class="study-body">
-        <div id="tab-explain" hidden><div id="explainBox"></div><div id="numBox" class="num-box" hidden></div></div>
+        <div id="tab-explain" hidden><div id="lecNotesBox"></div><div id="explainBox"></div><div id="numBox" class="num-box" hidden></div></div>
         <div id="tab-cards" hidden></div>
         <div id="tab-kk" hidden>
           <div class="row" style="margin-bottom:8px"><b>本节真题</b><span class="spacer"></span>${ENV.ai ? `<button class="btn sm" id="wrongQ">做错了？让 AI 讲</button>` : ""}</div>
@@ -362,7 +366,7 @@ async function viewPoint(id, opts = {}) {
           </details>
         </div>
         <div id="tab-notes" hidden>
-          <div class="tn-h"><b>音频笔记</b><span class="small muted">听到哪里不懂，点左边「✎ 这里记一笔」（或按 <kbd>N</kbd>），笔记就记在那一刻。点笔记前面的时间可以跳回去重听。</span></div>
+          <div class="tn-h"><b>听课笔记</b><span class="small muted">听原文或看讲解视频时哪里不懂，点左边「✎ 这里记一笔」（或按 <kbd>N</kbd>），笔记就记在那一刻。点笔记前面的时间可以跳回去重听（🎬 是讲解视频里记的）。</span></div>
           <div class="tn-new" id="tnNew" hidden>
             <div class="tn-quote"><span class="tn-t" id="tnT"></span><span lang="ja" id="tnQ"></span></div>
             <textarea id="tnInput" rows="2" placeholder="这里哪里不懂 / 想记什么？（Enter 保存，Shift+Enter 换行，Esc 取消）"></textarea>
@@ -415,6 +419,24 @@ async function viewPoint(id, opts = {}) {
   try { firstTab = localStorage.getItem("takken.ptab") || "explain"; } catch {}
   showTab(opts.ask || opts.review ? "chat" : TABS.includes(firstTab) ? firstTab : "explain");
   cur.showTab = showTab;
+  // 左栏：原文朗读 / 讲解视频（记住上次选的）
+  const LEFT_HINT = { audio: "听一句、对照右边讲义看一句", lec: "作者讲解：例子、口诀和考试重点" };
+  const showLeft = (m) => {
+    cur.left = m;
+    document.querySelectorAll("#leftSeg [data-left]").forEach((x) => x.classList.toggle("on", x.dataset.left === m));
+    $("#tab-audio").hidden = m !== "audio"; $("#tab-lec").hidden = m !== "lec";
+    $("#leftHint").textContent = LEFT_HINT[m];
+    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote,
+      getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
+      onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
+    else cur.lec?.pause();
+    try { localStorage.setItem("takken.left", m); } catch {}
+  };
+  $("#leftSeg").onclick = (e) => { const b = e.target.closest("[data-left]"); if (b) showLeft(b.dataset.left); };
+  cur.showLeft = showLeft;
+  let firstLeft = "audio";
+  try { firstLeft = localStorage.getItem("takken.left") === "lec" ? "lec" : "audio"; } catch {}
+  showLeft(firstLeft);
   initTnotes();
   if ($("#reviewAsk")) $("#reviewAsk").onclick = () => { showTab("chat"); send(QUICK.review); };
   // 手动记：点按钮 +1，点旁边的「−」减一（点错了可以改回来，不会减到 0 以下）
@@ -454,7 +476,10 @@ async function viewPoint(id, opts = {}) {
   renderCards();
   renderMsgs();
   loadAudio(id);
-  loadGen(id).then((g) => {
+  // 「老师怎么讲」（tools/lecture-notes.mjs 从讲解视频整理）：讲义上方一段 + 几张「讲师」闪卡 + 讲师眼中的重要度
+  const lnP = loadData(`gen/lecture/${id}.json`).catch(() => null);
+  lnP.then((ln) => { if (cur?.id === id) renderLecNotes(ln); });
+  Promise.all([loadGen(id), lnP]).then(([g, ln]) => {
     if (cur?.id !== id) return;
     cur.gen = g;
     const before = JSON.stringify(p);
@@ -466,6 +491,8 @@ async function viewPoint(id, opts = {}) {
       delete p.cards;
     }
     if (JSON.stringify(p) !== before) save();
+    // 讲师闪卡接在后面（序号在原有闪卡之后，不影响已有的记忆记录）
+    if (ln?.cards?.length) cur.gen = { ...g, cards: [...g.cards, ...ln.cards] };
     renderExplain(); renderCards();
   }).catch((e) => { if (cur?.id === id) { cur.gen = { explain: "", cards: [], error: e.message }; renderExplain(); renderCards(); } });
 }
@@ -554,8 +581,8 @@ async function loadAudio(id) {
     <div class="row"><span class="small muted">速度</span><div class="speeds">${SPEEDS.map((s) => `<button class="btn sm ${s === rate ? "on" : ""}" data-sp="${s}">${s}×</button>`).join("")}</div>
     <span class="spacer"></span><label class="small muted"><input type="checkbox" id="follow" checked> 自动滚动</label></div>
     <div class="row note-here-row"><button class="btn sm note-here" id="noteHere">✎ 这里记一笔 <span class="small" id="noteHereT">0:00</span></button><span class="small muted">听到不懂就点，会先暂停</span></div>` : ""}
-    <div class="transcript" id="tr">${cur.segments.map((s, i) => `<div class="line" data-i="${i}"><span class="ts">${fmtT(s.start)}</span><span lang="ja" class="tx">${esc(s.text)}</span><button class="ln-note" data-note="${i}" title="在这一句记笔记">✎</button></div>`).join("")}</div>
-    <p class="small muted" style="margin:8px 0 0">原文由语音识别生成，个别术语可能有错字，以教材为准。点击任意一句从那里播放，点句子后面的 ✎ 在这一句记笔记。</p>`;
+    <div class="transcript" id="tr">${cur.segments.map((s, i) => `<div class="line" data-i="${i}"><span class="ts">${fmtT(s.start)}</span><span lang="ja" class="tx">${esc(s.text)}</span>${ENV.ai ? `<button class="ln-note ln-ask" data-ask="${i}" title="问 AI：这句什么意思、词和语法">问</button>` : ""}<button class="ln-note" data-note="${i}" title="在这一句记笔记">✎</button></div>`).join("")}</div>
+    <p class="small muted" style="margin:8px 0 0">原文由语音识别生成${d.fixed ? "，已经 AI 校对过法律用语和错字" : ""}，仍可能有个别错字，以教材为准。点击任意一句从那里播放，点句子后面的 ✎ 在这一句记笔记${ENV.ai ? "，看不懂点「问」让 AI 讲意思、单词和语法" : ""}。</p>`;
   renderTnMarks();
   const audio = $("#audio");
   if (!audio) return;
@@ -573,6 +600,7 @@ async function loadAudio(id) {
   $("#noteHere").onclick = () => openNote();
   $("#tr").onclick = (e) => {
     const n = e.target.closest("[data-note]"); if (n) { openNote(Number(n.dataset.note)); return; }
+    const a = e.target.closest("[data-ask]"); if (a) { const i = Number(a.dataset.ask), g = cur.segments; audio.pause(); askLine("原文朗读", g[i].start, (k) => g[i + k]?.text); return; }
     const l = e.target.closest(".line"); if (l) { audio.currentTime = cur.segments[l.dataset.i].start; audio.play(); }
   };
   let last = -1;
@@ -587,23 +615,45 @@ async function loadAudio(id) {
     tr.querySelector(".cur")?.classList.remove("cur");
     const el = tr.querySelector(`[data-i="${i}"]`);
     el.classList.add("cur");
-    document.querySelectorAll(".tn-item").forEach((x) => x.classList.toggle("playing", Number(x.dataset.seg) === i));
+    document.querySelectorAll('.tn-item[data-src="audio"]').forEach((x) => x.classList.toggle("playing", Number(x.dataset.seg) === i));
     if ($("#follow").checked) tr.scrollTo({ top: el.offsetTop - tr.offsetTop - tr.clientHeight / 3, behavior: "smooth" });
   };
 }
 
-// ----- 音频笔记：p.tnotes = [{ id, t: 秒, seg: 第几句, q: 那句原文, text, created }] -----
+// ----- 字幕里点「问」：把这一句和前后文发给 AI 老师，讲意思、上下文、单词和语法 -----
+// at(k)：相对这一句第 k 句的文字（负数是前文）
+function askLine(src, t, at) {
+  const ctx = (ks) => ks.map(at).filter(Boolean).join("\n");
+  const text = `请帮我读懂这句日语（${src} ${fmtT(t)}）：\n「${at(0)}」\n\n` +
+    `【前文】\n${ctx([-3, -2, -1]) || "（无）"}\n【后文】\n${ctx([1, 2]) || "（无）"}\n\n` +
+    `请按顺序讲：\n1. 这句话的意思（自然的中文翻译）\n2. 放在前后文里怎么理解：${src === "讲解视频" ? "讲师" : "教材"}在这里想说明什么，和本节的法律知识有什么关系\n` +
+    `3. 逐词拆解：每个词的读音（假名）和意思，法律用语特别标出\n4. 语法：句子里用到的语法和口语表达（如〜わけです、〜てしまう、〜ば），各是什么意思、怎么用\n` +
+    `字幕是语音识别的，如果这句可能有错字，请指出正确写法。`;
+  cur.showTab?.("chat");
+  if (cur.streaming) { $("#input").value = text; $("#input").rows = 7; $("#input").focus(); return; }
+  send(text);
+}
+
+// ----- 音频笔记：p.tnotes = [{ id, t: 秒, seg: 第几句, q: 那句原文, text, created, src? }] -----
+// src: "lec" = 看讲解视频时记的（t 是视频里的秒数，seg 是讲解字幕的句号）；没有 src = 原文朗读
 // 听到哪里不懂就记在那一刻；点时间跳回去重听，原文里有笔记的句子会标出来。
 const segAt = (t) => { const g = cur.segments; let i = g.findIndex((s) => t >= s.start && t < s.end); if (i < 0) { i = g.findLastIndex((s) => s.start <= t); } return Math.max(0, i); };
+const notedSegs = (src) => new Set((P(cur.id).tnotes || []).filter((n) => (n.src || "audio") === src).map((n) => n.seg));
 function notesForAI(p) {
-  const tn = (p.tnotes || []).map((n) => `- ${fmtT(n.t)}「${n.q}」：${n.text}`).join("\n");
-  return [p.notes, tn && `【听原文时记下的音频笔记】\n${tn}`].filter(Boolean).join("\n\n");
+  const tn = (p.tnotes || []).map((n) => `- ${n.src === "lec" ? "[讲解视频] " : ""}${fmtT(n.t)}「${n.q}」：${n.text}`).join("\n");
+  return [p.notes, tn && `【听原文 / 看讲解视频时记下的笔记】\n${tn}`].filter(Boolean).join("\n\n");
 }
 function openNote(i) {
+  if (cur.left === "lec" && cur.lec) {
+    const L = cur.lec, t = i != null ? L.seg(i).t : L.time(), seg = i != null ? i : L.segAt(t);
+    cur.noteAt = { t, seg, q: L.seg(seg)?.text || "", src: "lec", edit: null, resume: L.playing() };
+    L.pause();
+    return showNoteBox();
+  }
   const audio = $("#audio");
   const t = i != null ? cur.segments[i]?.start ?? 0 : audio?.currentTime || 0;
   const seg = i != null ? i : segAt(t);
-  cur.noteAt = { t, seg, edit: null, resume: audio && !audio.paused };
+  cur.noteAt = { t, seg, q: cur.segments[seg]?.text || "", edit: null, resume: audio && !audio.paused };
   if (audio && !audio.paused) audio.pause();
   showNoteBox();
 }
@@ -620,7 +670,7 @@ function showNoteBox(edit) {
 function closeNoteBox() {
   const n = cur.noteAt; cur.noteAt = null;
   $("#tnNew").hidden = true;
-  if (n?.resume) $("#audio")?.play();
+  if (n?.resume) n.src === "lec" ? cur.lec?.play() : $("#audio")?.play();
 }
 function saveNote() {
   const n = cur.noteAt, text = $("#tnInput").value.trim(), p = P(cur.id);
@@ -628,7 +678,7 @@ function saveNote() {
   if (text) {
     p.tnotes ||= [];
     if (n.edit) Object.assign(p.tnotes.find((x) => x.id === n.edit) || {}, { text });
-    else p.tnotes.push({ id: Date.now(), t: Math.round(n.t * 10) / 10, seg: n.seg, q: cur.segments[n.seg]?.text || "", text, created: today() });
+    else p.tnotes.push({ id: Date.now(), t: Math.round(n.t * 10) / 10, seg: n.seg, q: n.q || "", text, created: today(), ...(n.src === "lec" ? { src: "lec" } : {}) });
     p.tnotes.sort((a, b) => a.t - b.t);
     touchDay(); save();
   }
@@ -637,16 +687,17 @@ function saveNote() {
 function renderTnotes() {
   const list = P(cur.id).tnotes || [];
   $("#tnList").innerHTML = list.length
-    ? list.map((n) => `<div class="tn-item" data-k="${n.id}" data-seg="${n.seg}">
-        <button class="tn-t" data-seek="${n.t}" title="跳到这里播放">▶ ${fmtT(n.t)}</button>
+    ? list.map((n) => `<div class="tn-item" data-k="${n.id}" data-seg="${n.seg}" data-src="${n.src || "audio"}">
+        <button class="tn-t" data-seek="${n.t}" title="${n.src === "lec" ? "跳到讲解视频这里播放" : "跳到这里播放"}">${n.src === "lec" ? "🎬" : "▶"} ${fmtT(n.t)}</button>
         <div class="tn-body"><div class="tn-q" lang="ja">${esc(n.q)}</div><div class="tn-text">${esc(n.text).replace(/\n/g, "<br>")}</div></div>
         <div class="tn-acts">${ENV.ai ? `<button data-tnask title="把这一句和你的笔记发给 AI 老师">问 AI</button>` : ""}<button data-tnedit>改</button><button data-tndel>删</button></div></div>`).join("")
-    : `<div class="empty small tn-empty">还没有音频笔记。边听边记，复习时一眼就能看到当时卡在哪里。</div>`;
+    : `<div class="empty small tn-empty">还没有笔记。边听（原文朗读或讲解视频）边记，复习时一眼就能看到当时卡在哪里。</div>`;
   renderTnMarks();
 }
 function renderTnMarks() {
-  const has = new Set((P(cur.id).tnotes || []).map((n) => n.seg));
+  const has = notedSegs("audio");
   document.querySelectorAll("#tr .line").forEach((l) => l.classList.toggle("has-note", has.has(Number(l.dataset.i))));
+  cur.lec?.mark(notedSegs("lec"));
 }
 function initTnotes() {
   renderTnotes();
@@ -660,7 +711,11 @@ function initTnotes() {
     const item = e.target.closest(".tn-item"); if (!item) return;
     const p = P(cur.id), n = (p.tnotes || []).find((x) => x.id === Number(item.dataset.k)); if (!n) return;
     const audio = $("#audio");
-    if (e.target.closest("[data-seek]")) {
+    if (e.target.closest("[data-seek]") && n.src === "lec") {
+      cur.showLeft?.("lec");
+      let tries = 0; const go = () => (cur.lec ? cur.lec.seek(n.t) : ++tries < 40 && setTimeout(go, 250)); go();
+    } else if (e.target.closest("[data-seek]")) {
+      cur.showLeft?.("audio");
       const el = document.querySelector(`#tr [data-i="${n.seg}"]`);
       if (el) $("#tr").scrollTo({ top: el.offsetTop - $("#tr").offsetTop - $("#tr").clientHeight / 3, behavior: "smooth" });
       if (audio) { audio.currentTime = n.t; audio.play(); }
@@ -670,16 +725,38 @@ function initTnotes() {
       cur.noteAt = { t: n.t, seg: n.seg, q: n.q, edit: n.id, resume: false }; showNoteBox(n);
     } else if (e.target.closest("[data-tnask]")) {
       cur.showTab?.("chat");
-      send(`我在听原文 ${fmtT(n.t)} 这一句：\n「${n.q}」\n我的笔记：${n.text}\n请结合这一节的内容帮我讲清楚。`);
+      send(`我在${n.src === "lec" ? "看讲解视频" : "听原文"} ${fmtT(n.t)} 这一句：\n「${n.q}」\n我的笔记：${n.text}\n请结合这一节的内容帮我讲清楚。`);
     }
   };
 }
 // 快捷键 N：在当前播放位置记笔记
 document.addEventListener("keydown", (e) => {
   if (e.key !== "n" && e.key !== "N") return;
-  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !$("#tnList") || !cur?.segments?.length) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !$("#tnList") || !(cur?.left === "lec" ? cur.lec : cur?.segments?.length)) return;
   e.preventDefault(); openNote();
 });
+
+// ----- 老师怎么讲（讲解视频整理）-----
+// ⏱h:mm:ss → 按钮，点了切到左栏讲解视频并跳到那里
+const hms = (t) => { const [h, m, s] = t.split(":").map(Number); return h * 3600 + m * 60 + s; };
+function lecSeek(t) {
+  cur.showLeft?.("lec");
+  let tries = 0; const go = () => (cur.lec ? cur.lec.seek(t) : ++tries < 40 && setTimeout(go, 250)); go();
+}
+function renderLecNotes(ln) {
+  const box = $("#lecNotesBox"); if (!box) return;
+  if (!ln?.md) { box.innerHTML = ""; return; }
+  const open = localStorage.getItem("takken.lnOpen") !== "0";
+  const html = md(ln.md).replace(/⏱(\d+:\d{2}:\d{2})/g, (_, t) => `<button class="lec-ts" data-lts="${hms(t)}" title="在讲解视频里看这一段">▶ ${t.replace(/^0:/, "")}</button>`);
+  box.innerHTML = `<details class="lec-notes" ${open ? "open" : ""}><summary><b>🎬 老师怎么讲</b><span class="small muted">从作者讲解视频整理的比喻、例子和强调的考点 · 点 ▶ 跳到视频</span></summary>
+    <div class="md" lang="zh">${html}</div>
+    <p class="small muted" style="margin:8px 0 0">由 AI 根据讲解视频字幕整理，以视频和教材为准。另有 ${ln.cards?.length || 0} 张「讲师」闪卡在闪卡里。</p></details>`;
+  box.querySelector("details").ontoggle = (e) => localStorage.setItem("takken.lnOpen", e.target.open ? "1" : "0");
+  box.onclick = (e) => { const b = e.target.closest("[data-lts]"); if (b) lecSeek(Number(b.dataset.lts)); };
+  linkLaws(box.querySelector(".md"));
+  const st = ln.stress;
+  if (st?.level) $("#lecStress").innerHTML = `<span class="imp-tag lec-stress imp ${st.level}" title="${esc(st.why)}">讲师强调 ${st.level}</span>`;
+}
 
 // ----- 中文讲义 -----
 function renderExplain() {
