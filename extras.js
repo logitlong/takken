@@ -1,6 +1,6 @@
 // 法条弹窗 / 数字・期限速记表 / 法改正专页 / 做题趋势图
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=c2ad5453cd";
-import { loadData } from "./store.js?v=c2ad5453cd";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=7ba3097bf0";
+import { loadData } from "./store.js?v=7ba3097bf0";
 
 let C; // 由 app.js 注入：{ S, $, esc, md, today, addDays }
 export function initExtras(ctx) { C = ctx; }
@@ -12,8 +12,9 @@ const LAW_ID = {
   不動産登記法: "416AC0000000123", 不登法: "416AC0000000123",
   区分所有法: "337AC0000000069", 建物の区分所有等に関する法律: "337AC0000000069",
   宅建業法: "327AC1000000176", 宅地建物取引業法: "327AC1000000176",
+  住宅瑕疵担保履行法: "419AC0000000066", 特定住宅瑕疵担保責任の履行の確保等に関する法律: "419AC0000000066", 履行確保法: "419AC0000000066",
 };
-const LAW_RE = /(建物の区分所有等に関する法律|宅地建物取引業法|不動産登記法|借地借家法|区分所有法|宅建業法|不登法|民法)?\s*(?:第)?(\d+)\s*条(?:の\s*(\d+))?(?:\s*第?\s*(\d+)\s*項)?/g;
+const LAW_RE = /(特定住宅瑕疵担保責任の履行の確保等に関する法律|建物の区分所有等に関する法律|住宅瑕疵担保履行法|宅地建物取引業法|履行確保法|不動産登記法|借地借家法|区分所有法|宅建業法|不登法|民法)?\s*(?:第)?(\d+)\s*条(?:の\s*(\d+))?(?:\s*第?\s*(\d+)\s*項)?/g;
 const lawCache = {};
 const loadLaw = (id) => (lawCache[id] ||= loadData(`laws/${id}.json`).catch((e) => { delete lawCache[id]; throw e; }));
 
