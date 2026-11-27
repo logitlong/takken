@@ -1,9 +1,9 @@
 // 专项：法律用语词典 / 易混对比表 / 题型・陷阱用语・读题训练
 // 用语：tools/glossary.mjs → data/gen/glossary.json（从讲义、闪卡、过去问解析里收集「用語（よみ／中文）」）
 // 对比表：data/gen/compare/<科目>.json（人工整理，按 2027 年考试适用的现行法）
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=7ba3097bf0";
-import { loadData } from "./store.js?v=7ba3097bf0";
-import { kkDB, startQ, startOX } from "./quiz.js?v=7ba3097bf0";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=faf1b3e160";
+import { loadData } from "./store.js?v=faf1b3e160";
+import { kkDB, startQ, startOX } from "./quiz.js?v=faf1b3e160";
 
 let C; // 由 app.js 注入：{ S, save, touchDay, $, esc, md }
 export function initLearn(ctx) { C = ctx; }
@@ -124,7 +124,7 @@ export async function viewCompare(bookId) {
   const b = BOOK_BY_ID[bookId] || BOOKS[0];
   $("#app").innerHTML = `<h1>易混对比表</h1><div class="empty">加载…</div>`;
   const tables = (cmpCache[b.id] ||= (await loadData(`gen/compare/${b.id}.json`).catch(() => null)) || []);
-  const head = `<h1>易混对比表</h1>${bookTabs("cmp", b.id, (x) => x.id === b.id ? tables.length : !!cmpCache[x.id]?.length || x.id === "kenri")}`;
+  const head = `<h1>易混对比表</h1>${bookTabs("cmp", b.id, (x) => x.id === b.id ? tables.length : !!cmpCache[x.id]?.length || x.courses.length > 0)}`;
   if (!tables.length) { $("#app").innerHTML = `${head}<div class="card">${esc(b.title)}的对比表还没整理（教材内容待导入）。</div>`; return; }
   const D = await kkDB().catch(() => null);
   const oxFor = (pts) => D ? D.stmts.filter((x) => x.pts.some((p) => pts.includes(p))).map((x) => x.key) : [];

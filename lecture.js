@@ -2,8 +2,8 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=7ba3097bf0";
-import { loadData } from "./store.js?v=7ba3097bf0";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=faf1b3e160";
+import { loadData } from "./store.js?v=faf1b3e160";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -69,10 +69,14 @@ export async function mountLecture(box, id, ctx) {
   const nextWith = POINTS.slice(POINTS.indexOf(pt) + 1).find((p) => p.book === pt.book && L.points[p.id]);
   box.innerHTML = `
     <div class="lec-video"><div id="ytp"></div></div>
+    <div class="lec-grip" id="lecGrip" title="上下拖动：调视频和字幕各占多大（双击恢复）"></div>
     <div class="small muted" id="lecMsg"></div>
-    <div class="row lec-bar"><span class="small muted" id="lecRange"></span><button class="btn sm" id="lecEditBtn" title="自动对齐的时间不准时，自己调这一节从哪里到哪里">✎ 调整范围</button>
-      <span class="spacer"></span><label class="small muted"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 本节讲完自动停</label>
-      <label class="small muted"><input type="checkbox" id="lecFollow" checked> 自动滚动</label></div>
+    <div class="row lec-bar">
+      <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ 记一笔 <span class="small" id="lecNoteT">${fmt(r.start)}</span></button>
+      <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
+      <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎</button>
+      <span class="spacer"></span><label class="small muted" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
+      <label class="small muted" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label></div>
     <div class="lec-edit" id="lecEdit" hidden>
       ${["s", "e"].map((k) => `<div class="lec-edit-row"><b>${k === "s" ? "开始" : "结束"}</b>
         <input id="le-${k}" class="btn sm lec-edit-t" inputmode="numeric" spellcheck="false">
@@ -82,23 +86,24 @@ export async function mountLecture(box, id, ctx) {
       <div class="row lec-edit-foot"><span class="small muted">边播边找：播到这一节开始 / 结束的地方，点「设为当前播放位置」。也可以直接改时间（如 1:23:45）。</span><span class="spacer"></span>
         <button class="btn sm" id="leReset" title="丢掉自己调的，回到自动对齐的时间">恢复自动</button><button class="btn sm" id="leCancel">取消</button><button class="btn sm primary" id="leSave">保存</button></div>
     </div>
-    <div class="row"><span class="small muted">速度</span><div class="speeds">${SPEEDS.map((s) => `<button class="btn sm ${s === rate ? "on" : ""}" data-lsp="${s}">${s}×</button>`).join("")}</div></div>
-    <div class="row note-here-row"><button class="btn sm note-here" id="lecNote">✎ 这里记一笔 <span class="small" id="lecNoteT">${fmt(r.start)}</span></button><span class="small muted">看到不懂就点，会先暂停</span></div>
     <div class="lec-end" id="lecEnd" hidden>本节讲完了。${nextWith ? `<a href="#/p/${nextWith.id}">下一段讲解：<span lang="ja">${esc(nextWith.title)}</span> →</a>` : ""}<button class="btn sm" id="lecGoOn">接着往下看</button></div>
-    <div class="transcript" id="ltr"></div>
-    <p class="small muted" style="margin:8px 0 0">${esc(L.by || "")}讲解。字幕由 YouTube 自动字幕经 AI 校对，可能仍有个别错字，以教材为准。点任意一句从那里播放${ctx.ai ? "，看不懂点句子后面的「问」让 AI 讲意思、单词和语法" : ""}。<a href="${url(r.start)}" target="_blank" rel="noopener">在 YouTube 打开 ↗</a></p>`;
+    <div class="transcript" id="ltr"></div>`;
+
 
   let ready = false, pending = null, armed = true, last = -1, idx = [];
   const q = (s) => box.querySelector(s);
   const segEnd = (i) => L.segments[i + 1]?.t ?? r.end;
+  const footHtml = `<p class="small muted lec-foot">${esc(L.by || "")}讲解。字幕由 YouTube 自动字幕经 AI 校对，可能仍有个别错字，以教材为准。点任意一句从那里播放${ctx.ai ? "，看不懂点句子后面的「问」让 AI 讲意思、单词和语法" : ""}。<a href="${url(r.start)}" target="_blank" rel="noopener">在 YouTube 打开 ↗</a></p>`;
   const lineHtml = (i) => `<div class="line" data-li="${i}"><span class="ts">${fmt(L.segments[i].t)}</span><span lang="ja" class="tx">${esc(L.segments[i].text)}</span>${ctx.ai ? `<button class="ln-note ln-ask" data-lask="${i}" title="问 AI：这句什么意思、词和语法">问</button>` : ""}<button class="ln-note" data-lnote="${i}" title="在这一句记笔记">✎</button></div>`;
   // 本节字幕：开始时间落在 [start, end) 里的句子
   const renderRange = () => {
     idx = [];
     L.segments.forEach((s, i) => { if (s.t >= r.start - 0.5 && s.t < r.end) idx.push(i); });
     const mine = !!ctx.getFix();
-    q("#lecRange").innerHTML = `本节 ${fmt(r.start)}〜${fmt(r.end)}（${Math.max(1, Math.round((r.end - r.start) / 60))} 分钟）${mine ? `<span class="lec-mine">已手动调整</span>` : ""}`;
-    q("#ltr").innerHTML = idx.map(lineHtml).join("") || `<div class="empty small">这段时间里没有字幕。</div>`;
+    const el = q("#lecRange");
+    el.innerHTML = `${fmt(r.start)}〜${fmt(r.end)}${mine ? `<span class="lec-mine" title="已手动调整">✎</span>` : ""}`;
+    q("#lecEditBtn").title = `点这里调整范围（自动对齐不准时用）。本节讲解在视频里的范围：${fmt(r.start)}〜${fmt(r.end)}（${Math.max(1, Math.round((r.end - r.start) / 60))} 分钟）${mine ? "，已手动调整" : ""}`;
+    q("#ltr").innerHTML = (idx.map(lineHtml).join("") || `<div class="empty small">这段时间里没有字幕。</div>`) + footHtml;
     last = -1;
     ctl.mark(ctx.noted());
   };
@@ -161,10 +166,19 @@ export async function mountLecture(box, id, ctx) {
     const a = e.target.closest("[data-lask]"); if (a) { ctx.onAsk(Number(a.dataset.lask)); return; }
     const l = e.target.closest(".line"); if (l) ctl.seek(L.segments[l.dataset.li].t);
   };
-  box.querySelectorAll("[data-lsp]").forEach((b) => b.onclick = () => {
-    player?.setPlaybackRate?.(Number(b.dataset.lsp)); localStorage.setItem("rate", b.dataset.lsp);
-    box.querySelectorAll("[data-lsp]").forEach((x) => x.classList.toggle("on", x === b));
-  });
+  q("#lecRate").onchange = (e) => { player?.setPlaybackRate?.(Number(e.target.value)); localStorage.setItem("rate", e.target.value); };
+  // 视频和字幕之间的分隔条：拖动改视频最高占左栏多少（存起来，所有节通用）
+  const grip = q("#lecGrip"), setVf = (f) => box.style.setProperty("--lec-vf", f);
+  const vf0 = Number(localStorage.getItem("takken.lecVf")); if (vf0) setVf(vf0);
+  grip.onpointerdown = (e) => {
+    const card = box.closest(".study-l"); if (!card) return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); box.classList.add("dragging");
+    const top = q(".lec-video").getBoundingClientRect().top, H = card.clientHeight;
+    grip.onpointermove = (m) => { const f = Math.min(.75, Math.max(.25, (m.clientY - top) / H)); setVf(f.toFixed(3)); };
+    grip.onpointerup = () => { grip.onpointermove = grip.onpointerup = null; box.classList.remove("dragging");
+      const v = box.style.getPropertyValue("--lec-vf"); if (v) localStorage.setItem("takken.lecVf", v); };
+  };
+  grip.ondblclick = () => { box.style.removeProperty("--lec-vf"); localStorage.removeItem("takken.lecVf"); };
 
   const tick = () => {
     if (!box.isConnected) { clearInterval(timer); try { player?.destroy(); } catch {} return; }

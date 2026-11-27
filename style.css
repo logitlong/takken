@@ -276,9 +276,25 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 /* 左栏「原文朗读 / 讲解视频」切换 + 讲解视频 */
 .study-h .seg button { font-size: 14px; }
 .study-audio[hidden] { display: none !important; }
-.lec-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+.lec-video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; margin: 0 auto; flex: none; }
+/* 宽屏：视频最高占左栏 --lec-vf（默认 52%），剩下的留给字幕；屏幕越扁视频越收窄、居中 */
+@media (min-width: 961px) {
+  .study-l { container-type: size; }
+  .lec-video { width: min(100%, calc(var(--lec-vf, .52) * 100cqh * 16 / 9)); }
+}
+.lec-grip { height: 12px; margin: 0 0 2px; cursor: row-resize; touch-action: none; position: relative; flex: none; }
+.lec-grip::after { content: ""; position: absolute; left: 50%; top: 4px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--line-2); }
+.lec-grip:hover::after, .dragging .lec-grip::after { background: var(--accent); }
+.dragging .lec-video iframe { pointer-events: none; }
+@media (max-width: 960px) { .lec-grip { display: none; } .lec-video { margin-bottom: 8px; } }
+.lec-rate { padding: 2px 4px; cursor: pointer; width: auto; }
+.lec-range { font-variant-numeric: tabular-nums; color: var(--muted); }
+.lec-bar .spacer { min-width: 0; }
+.lec-bar .note-here { margin: 0; }
+.lec-foot { margin: 10px 8px 4px; padding-top: 8px; border-top: 1px dashed var(--line); line-height: 1.7; }
 .lec-video iframe, .lec-video #ytp { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.lec-bar { gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.lec-bar { gap: 6px; margin-bottom: 0; flex-wrap: wrap; row-gap: 6px; }
+#tab-lec .transcript { margin-top: 8px; }
 .lec-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font-size: 14px; }
 .lec-end[hidden] { display: none; }
 .lec-none { line-height: 1.8; padding: 8px 4px; }
@@ -829,3 +845,5 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .pk-y.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .pk-row .seg { flex-wrap: wrap; }
 .pk-row label { display: inline-flex; align-items: center; gap: 6px; padding-top: 3px; }
+/* 讲解视频字幕：行距稍紧，同样高度多看几句上下文 */
+#tab-lec .line { padding: 3px 8px; line-height: 1.65; }
