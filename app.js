@@ -1,11 +1,11 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=faf1b3e160";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=04b2b0bb1d";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=faf1b3e160";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=faf1b3e160";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=faf1b3e160";
-import { mountLecture } from "./lecture.js?v=faf1b3e160";
-import { loadData } from "./store.js?v=faf1b3e160";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=faf1b3e160";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=04b2b0bb1d";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=04b2b0bb1d";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=04b2b0bb1d";
+import { mountLecture } from "./lecture.js?v=04b2b0bb1d";
+import { loadData } from "./store.js?v=04b2b0bb1d";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=04b2b0bb1d";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -1483,6 +1483,36 @@ $("#themeBtn").onclick = () => {
 };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
+
+// ---------------- 全屏 ----------------
+// 电脑上看讲解视频 / 讲义时把浏览器的地址栏、标签栏都藏掉，多出来的高度给左右两栏
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function applyFs() {
+  const on = !!fsEl();
+  $("#fsBtn").innerHTML = on
+    ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+    : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  $("#fsBtn").title = on ? "退出全屏（F 或 Esc）" : "全屏（F）";
+  $("#fsBtn").classList.toggle("on", on);
+}
+function toggleFs() {
+  const d = document, r = d.documentElement;
+  if (fsEl()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else (r.requestFullscreen || r.webkitRequestFullscreen).call(r)?.catch?.(() => {});
+}
+if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+  $("#fsBtn").hidden = false;
+  $("#fsBtn").onclick = toggleFs;
+  document.addEventListener("fullscreenchange", applyFs);
+  document.addEventListener("webkitfullscreenchange", applyFs);
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "f" && e.key !== "F") || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    const a = document.activeElement;
+    if (/INPUT|TEXTAREA|SELECT/.test(a?.tagName) || a?.isContentEditable) return;
+    e.preventDefault(); toggleFs();
+  });
+  applyFs();
+}
 
 // ---------------- 启动 ----------------
 let booted = false;

@@ -1,9 +1,9 @@
 // 专项：法律用语词典 / 易混对比表 / 题型・陷阱用语・读题训练
 // 用语：tools/glossary.mjs → data/gen/glossary.json（从讲义、闪卡、过去问解析里收集「用語（よみ／中文）」）
 // 对比表：data/gen/compare/<科目>.json（人工整理，按 2027 年考试适用的现行法）
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=faf1b3e160";
-import { loadData } from "./store.js?v=faf1b3e160";
-import { kkDB, startQ, startOX } from "./quiz.js?v=faf1b3e160";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=04b2b0bb1d";
+import { loadData } from "./store.js?v=04b2b0bb1d";
+import { kkDB, startQ, startOX } from "./quiz.js?v=04b2b0bb1d";
 
 let C; // 由 app.js 注入：{ S, save, touchDay, $, esc, md }
 export function initLearn(ctx) { C = ctx; }
