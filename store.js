@@ -73,7 +73,31 @@ const b64dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\
 
 // 私有仓库里的内容文件，带本机缓存（Cache Storage）
 const CACHE = "takken-content-v1";
+// 每次打开页面先看一下私有仓库 main 的最新提交：变了就把改过的文件从本机缓存删掉（下次读取时重新下载），
+// 没改的（尤其是音频）继续用缓存。第一次或比较不了时，清掉除音频以外的全部缓存。
+const K_SHA = "takken.contentSha";
+let freshP = null;
+const contentFresh = () => (freshP ||= syncContentCache().catch(() => {}));
+async function syncContentCache() {
+  if (ENV.local || !ghCfg()) return;
+  const r = await gh(`commits/${CONTENT_REF}`, { accept: "application/vnd.github.sha" });
+  if (!r.ok) return;
+  const sha = (await r.text()).trim();
+  const old = localStorage.getItem(K_SHA);
+  if (!/^[0-9a-f]{40}$/.test(sha) || old === sha) return;
+  const cache = await caches.open(CACHE);
+  let files = null;
+  if (old) {
+    const c = await gh(`compare/${old}...${sha}`).catch(() => null);
+    const j = c?.ok ? await c.json() : null;
+    if (j?.status === "ahead" && j.files && j.files.length < 300) files = j.files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+  }
+  if (files) for (const f of files) await cache.delete(`https://takken.cache/${f}`);
+  else for (const req of await cache.keys()) if (!/\.mp3$/.test(req.url)) await cache.delete(req);
+  localStorage.setItem(K_SHA, sha);
+}
 async function repoFile(file, as) {
+  await contentFresh();
   const key = `https://takken.cache/${file}`;
   let cache = null;
   try { cache = await caches.open(CACHE); const hit = await cache.match(key); if (hit) return as === "blob" ? hit.blob() : hit.text(); } catch {}
@@ -84,7 +108,7 @@ async function repoFile(file, as) {
   try { await cache?.put(key, new Response(blob)); } catch {}
   return as === "blob" ? blob : blob.text();
 }
-export async function clearContentCache() { try { await caches.delete(CACHE); } catch {} }
+export async function clearContentCache() { try { await caches.delete(CACHE); localStorage.removeItem(K_SHA); } catch {} }
 
 // ---------- 内容 ----------
 const audioUrls = {};
