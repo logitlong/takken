@@ -494,6 +494,12 @@ a.kk-book:hover { border-color: var(--line-2); text-decoration: none; }
 .kk-verdict { font: 600 18px/1.5 var(--serif); margin-bottom: 10px; }
 .kk-verdict .rk { font-size: 20px; }
 .kk-take { margin: 8px 0 12px; padding: 8px 12px; background: var(--hl); background: color-mix(in srgb, var(--hl) 55%, transparent); border-radius: 6px; }
+.kk-src { border-top: 1px dashed var(--line, #ddd); margin-top: 12px; padding-top: 10px; }
+.kk-src .row { flex-wrap: wrap; gap: 6px; }
+.kk-src-note { margin-top: 6px; }
+.kk-doubt-on { background: var(--warn-soft); color: var(--warn); }
+.kk-doubt-edit { margin-top: 8px; }
+.kk-doubt-edit textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; }
 .kk-law { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin: 10px 0; font-size: 14px; }
 .kk-st { border-top: 1px solid var(--line); padding: 12px 0; }
 .kk-st-h { margin-bottom: 4px; }

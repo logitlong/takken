@@ -1,11 +1,11 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2ba8e0183f";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=0ac28674bc";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=2ba8e0183f";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=2ba8e0183f";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=2ba8e0183f";
-import { mountLecture } from "./lecture.js?v=2ba8e0183f";
-import { loadData } from "./store.js?v=2ba8e0183f";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=2ba8e0183f";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=0ac28674bc";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=0ac28674bc";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=0ac28674bc";
+import { mountLecture } from "./lecture.js?v=0ac28674bc";
+import { loadData } from "./store.js?v=0ac28674bc";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=0ac28674bc";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -1212,7 +1212,7 @@ function route() {
   window.scrollTo(0, 0);
   $("#app").onclick = null;
   if (!booted && r !== "sync") return viewSync();
-  if (r === "kk") return id === "run" ? viewRun() : id === "wrong" ? viewWrong() : id === "mock" ? viewMock() : BOOK_BY_ID[id] ? viewBook(id) : viewKK();
+  if (r === "kk") return id === "run" ? viewRun() : id === "wrong" ? viewWrong() : id === "doubt" ? viewDoubt() : id === "mock" ? viewMock() : BOOK_BY_ID[id] ? viewBook(id) : viewKK();
   if (r === "toc") return viewToc(id);
   if (r === "nums") return viewNums(id);
   if (r === "terms") return viewTerms(id);

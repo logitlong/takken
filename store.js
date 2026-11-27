@@ -140,6 +140,15 @@ export async function loadKakomon(book) {
   return t ? JSON.parse(t) : null;
 }
 
+// 过去问官方 PDF（对照原题用）：本地走服务器，远程从仓库取下来变成 blob 链接
+const pdfUrls = {};
+export async function kakomonPdfUrl(file) {
+  if (ENV.local) return `/kakomon-pdf/${file}.pdf`;
+  if (pdfUrls[file]) return pdfUrls[file];
+  const blob = await repoFile(`data/kakomon/pdf/${file}.pdf`, "blob");
+  return blob ? (pdfUrls[file] = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }))) : null;
+}
+
 // 法条、速记表、法改正等附加数据（data/ 下的 JSON；本地走服务器，远程走仓库）
 export async function loadData(rel) {
   if (ENV.local) return fetch(`/api/data/${rel}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -204,6 +213,9 @@ export function merge(a, b) {
   // 法律用语记忆：{ 用語: [1|0, 时间秒] }，每个词取较新的那条
   out.terms = { ...(a.terms || {}) };
   for (const [k, v] of Object.entries(b.terms || {})) if (!out.terms[k] || v[1] > out.terms[k][1]) out.terms[k] = v;
+  // 过去问「有疑问」记录：{ 题key: { t, note, done, del } }，每题取较新的那条（删除留 del 标记，免得别的设备同步回来）
+  out.kkDoubt = { ...(a.kkDoubt || {}) };
+  for (const [k, v] of Object.entries(b.kkDoubt || {})) if (!out.kkDoubt[k] || (v.t || 0) > (out.kkDoubt[k].t || 0)) out.kkDoubt[k] = v;
   for (const id of new Set([...Object.keys(a.points), ...Object.keys(b.points)])) {
     const x = a.points[id], y = b.points[id];
     out.points[id] = !x ? y : !y ? x : (y.t || 0) > (x.t || 0) ? y : x;

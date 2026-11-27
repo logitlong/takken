@@ -1,7 +1,7 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2ba8e0183f";
-import { loadKakomon } from "./store.js?v=2ba8e0183f";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=0ac28674bc";
+import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=0ac28674bc";
 // 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
 const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
 const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
@@ -149,7 +149,7 @@ export async function viewKK() {
           <div class="small muted">题库待导入</div></div>`;
   }).join("")}</div>
   <div class="card">
-    <div class="row"><h2 style="margin:0">模考</h2><span class="spacer"></span><a class="small" href="#/kk/wrong">错题本（今天到期 ${dueWrongKeys().length}）</a></div>
+    <div class="row"><h2 style="margin:0">模考</h2><span class="spacer"></span><a class="small" href="#/kk/wrong">错题本（今天到期 ${dueWrongKeys().length}）</a>${(() => { const n = Object.values(doubts()).filter((d) => !d.done && !d.del).length; return `　<a class="small" href="#/kk/doubt">有疑问的题${n ? `（${n}）` : ""}</a>`; })()}</div>
     <p class="small muted" style="margin:8px 0">自己选科目、年份（可多选，或全部混合）和题数。模考交卷前不显示对错；也可以当练习做，每题马上看解析。</p>
     <div id="picker"></div>
     ${mockHistory()}
@@ -480,6 +480,110 @@ const nl = (s) => C.esc(String(s ?? "").replace(/^[【（(]?問\s*\d+[】）)]\s
 const typeName = { single: "四选一", count: "个数问题", combo: "组合问题" };
 const ptLinks = (ids) => ids.map((id) => { const p = POINT_BY_ID[id]; return p ? `<a class="pt-link" href="#/p/${id}">${C.esc(p.courseTitle)} › ${C.esc(p.title)}</a>` : ""; }).join(" ");
 
+// ---------- 对照原题 / 有疑问 ----------
+// 正解番号来自 RETIO 官方正解番号表（人工核对）；各肢 ○× 和解析是 AI 写的，生成时已自动核对与官方正解一致，但仍可能有错。
+// 做题时觉得不对：点「官方原题」「官方正解表」看原始 PDF，点「有疑问」记下来（存进学习记录 S.kkDoubt，会同步），
+// 电脑上还可以「让 AI 复核」。疑问清单在 #/kk/doubt；下次让 Claude 修题库时，从学习记录里的 kkDoubt 找。
+let PAGES = null;
+const pagesOf = () => (PAGES ||= loadData("kakomon/pages.json").then((d) => d || {}).catch(() => ({})));
+const doubts = () => (C.S().kkDoubt ||= {});
+async function openPdf(file, page) {
+  const w = window.open("", "_blank"); // 先同步开窗口，避免异步取文件后被拦截
+  try {
+    const url = await kakomonPdfUrl(file);
+    if (!url) throw new Error("仓库里没有这份 PDF");
+    if (w) w.location.href = `${url}#page=${page}`; else location.href = `${url}#page=${page}`;
+  } catch (e) { w?.close(); alert(`打开原题失败：${e.message}`); }
+}
+function srcHtml(key, q) {
+  const { esc } = C;
+  const d0 = doubts()[key], d = d0?.del ? null : d0;
+  return `<div class="kk-src" id="kkSrc" data-key="${esc(key)}">
+    <div class="row">
+      <span class="small muted">核对：</span>
+      <button class="btn sm" data-src="q">📄 官方原题</button>
+      <button class="btn sm" data-src="a">✅ 官方正解表</button>
+      <button class="btn sm ${d && !d.done ? "kk-doubt-on" : ""}" data-src="doubt">${d && !d.done ? "⚠️ 已标疑问 ✎" : "⚠️ 有疑问"}</button>
+      ${C.ai() ? `<button class="btn sm" data-src="ai">🤖 让 AI 复核</button>` : ""}
+      <span class="small muted" id="kkSrcPg"></span>
+    </div>
+    <div class="small muted kk-src-note">正解番号（${esc(ansText(q))}）来自官方正解番号表；${isQ(key) ? "各肢 ○× 和解析" : "这一肢的 ○× 和解析"}由 AI 编写、已自动核对与官方正解一致，但可能仍有错。觉得不对就对照原题、标「有疑问」。</div>
+    <div class="kk-doubt-edit" id="kkDoubtEdit" hidden>
+      <textarea id="kkDoubtNote" rows="2" placeholder="哪里不对？例如：第 3 肢应该是 ×，解析引用的条文不对……（可以不写）">${esc(d?.note || "")}</textarea>
+      <div class="row"><button class="btn sm primary" id="kkDoubtSave">保存疑问</button>${d ? `<button class="btn sm" id="kkDoubtDel">取消标记</button>` : ""}<span class="spacer"></span><a class="small" href="#/kk/doubt">看全部疑问</a></div>
+    </div>
+  </div>`;
+}
+function bindSrc(D, key, pts, rerender) {
+  const box = document.getElementById("kkSrc"); if (!box) return;
+  const q = isQ(key) ? D.byId[key] : D.stById[key].q;
+  pagesOf().then((P) => {
+    const pg = P[q.exam]?.q?.[q.no];
+    const el = document.getElementById("kkSrcPg");
+    if (el && pg) el.textContent = `原题在 PDF 第 ${pg.join("〜")} 页`;
+  });
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-src]"); if (!b) return;
+    const P = await pagesOf(), info = P[q.exam];
+    if (b.dataset.src === "q") return openPdf(q.exam, info?.q?.[q.no]?.[0] || 1);
+    if (b.dataset.src === "a") return openPdf(info?.answer?.file || q.exam, info?.answer?.page || info?.pages || 1);
+    if (b.dataset.src === "doubt") { const ed = document.getElementById("kkDoubtEdit"); ed.hidden = !ed.hidden; if (!ed.hidden) document.getElementById("kkDoubtNote").focus(); return; }
+    if (b.dataset.src === "ai") return recheckAI(D, key, pts);
+  };
+  const save = document.getElementById("kkDoubtSave");
+  if (save) save.onclick = () => {
+    doubts()[key] = { t: Math.floor(Date.now() / 1000), note: document.getElementById("kkDoubtNote").value.trim(), done: false };
+    C.save(); rerender();
+  };
+  const del = document.getElementById("kkDoubtDel");
+  if (del) del.onclick = () => { doubts()[key] = { t: Math.floor(Date.now() / 1000), del: true }; C.save(); rerender(); };
+}
+// 让 AI 以官方正解为准，复核题库里的 ○× 和解析有没有错
+function recheckAI(D, key, pts) {
+  const strip = (t) => String(t || "").replace(/^[【（(]?問\s*\d+[】）)]\s*/, "");
+  const q = isQ(key) ? D.byId[key] : D.stById[key].q;
+  const st = isQ(key) ? q.statements : [D.stById[key].s];
+  const textOf = (s) => { const i = q.statements.indexOf(s); return q.type === "single" ? q.choices[i] : q.items[i]?.text; };
+  const items = q.items?.length ? q.items.map((it) => `${it.label}　${it.text}`).join("\n") + "\n" : "";
+  C.askAI(pts, `请帮我【复核】站内题库对这道过去问的解析有没有错（${D.exams[q.exam]} 問${q.no}${isQ(key) ? "" : ` 第 ${st[0].key} 肢`}）。
+官方正解番号是 ${ansText(q)}${q.note ? `（${q.note}）` : ""}——这是 RETIO 公布的，以它为准。
+【题目】${strip(q.stem)}
+${items}【选项】
+${q.choices.map((c, i) => `${i + 1}　${c}`).join("\n")}
+【题库的判断和解析】
+${st.map((s) => `${s.key}：${s.ok ? "○" : "×"}（○＝说法正确/行为合法）　原文：${textOf(s) || ""}\n解析：${s.explain}${s.law ? `\n依据：${s.law}` : ""}`).join("\n\n")}
+${q.lawChange ? `【法改正注】${q.lawChange}\n` : ""}
+请逐肢检查：○× 有没有标反、和官方正解是否矛盾、引用的条文/数字/期限对不对、解析前后是否自相矛盾、法改正说明对不对。最后用一句话下结论：「题库没问题」或「题库有误：……（哪一肢、应该怎么改）」。`);
+}
+
+export async function viewDoubt() {
+  const { $, esc } = C;
+  const D = await kkDB();
+  const all = Object.entries(doubts()).filter(([k, d]) => !d.del && (isQ(k) ? D.byId[k] : D.stById[k])).sort((a, b) => b[1].t - a[1].t);
+  const open = all.filter(([, d]) => !d.done), done = all.filter(([, d]) => d.done);
+  const row = ([k, d]) => {
+    const q = isQ(k) ? D.byId[k] : D.stById[k].q;
+    const label = `${D.exams[q.exam]} 問${q.no}${isQ(k) ? "" : "-" + D.stById[k].s.key}`;
+    return `<div class="hrow kk-row"><span class="hl">${isQ(k) ? "四选一" : "○×"} · ${esc(label)}</span>
+      <span class="small" style="flex:1">${d.note ? esc(d.note) : `<span class="muted">（没写说明）${esc(isQ(k) ? q.takeaway || q.stemZh : D.stById[k].s.textZh)}</span>`}</span>
+      <span class="small muted">${new Date(d.t * 1000).toLocaleDateString("sv-SE").slice(5).replace("-", "/")}</span>
+      <button class="btn sm" data-one="${esc(k)}">看题</button>
+      <button class="btn sm" data-done="${esc(k)}">${d.done ? "重新打开" : "已解决"}</button>
+      <button class="btn sm" data-del="${esc(k)}">删除</button></div>`;
+  };
+  $("#app").innerHTML = `<div class="crumbs"><a href="#/kk">过去问</a> › 有疑问的题</div><h1>有疑问的题</h1>
+  <p class="muted small" style="margin-top:0">做题时点「⚠️ 有疑问」记下的题。正解番号来自官方，各肢 ○× 和解析是 AI 写的——确认题库确实有错的，留着这条记录，让 Claude 修题库时按这里的清单改；弄明白了是自己理解错的，点「已解决」。</p>
+  <div class="card"><h2>待核对 ${open.length}</h2>${open.length ? open.map(row).join("") : `<p class="small muted" style="margin:0">没有待核对的疑问。</p>`}</div>
+  ${done.length ? `<div class="card"><h2>已解决 ${done.length}</h2>${done.map(row).join("")}</div>` : ""}`;
+  $("#app").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const k = b.dataset.one || b.dataset.done || b.dataset.del;
+    if (b.dataset.one) return start(isQ(k) ? "q" : "ox", [k], "核对疑问题");
+    if (b.dataset.done) { const d = doubts()[k]; d.done = !d.done; d.t = Math.floor(Date.now() / 1000); C.save(); return viewDoubt(); }
+    if (b.dataset.del && confirm("删除这条疑问记录？")) { doubts()[k] = { t: Math.floor(Date.now() / 1000), del: true }; C.save(); viewDoubt(); }
+  };
+}
+
 export async function viewRun() {
   const { $, esc } = C;
   if (!run) { location.hash = "#/kk"; return; }
@@ -529,6 +633,7 @@ export async function viewRun() {
       ${stmtHtml(x.s, x.pts, true)}
       ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(q.lawChange)}</div>` : ""}
       <div class="row" style="margin-top:12px"><span class="spacer"></span>${C.ai() ? `<button class="btn" id="kkAsk">问 AI 老师</button>` : ""}<button class="btn primary" id="kkNext">下一肢 →</button></div>
+      ${srcHtml(key, q)}
     </div>` : `<p class="small muted">键盘：O / X（或 1 / 2）。</p>`}`;
     if (!shown) document.querySelectorAll("[data-ox]").forEach((b) => b.onclick = () => answerOX(x, b.dataset.ox));
   }
@@ -543,6 +648,7 @@ export async function viewRun() {
   $("#sideBtn").onclick = () => C.openSide(pts, "explain");
   if ($("#kkNext")) $("#kkNext").onclick = next;
   if ($("#kkAsk")) $("#kkAsk").onclick = () => askAbout(D, key, pts);
+  if (shown) bindSrc(D, key, pts, () => { const y = window.scrollY; viewRun().then(() => window.scrollTo(0, y)); });
   C.linkLaws(main);
   $("#kkQuit").onclick = () => {
     if (run.preset) { location.hash = "#/kk/mock"; return; }
@@ -581,6 +687,7 @@ function explainQ(q, ans) {
     ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(q.lawChange)}</div>` : ""}
     ${q.statements.map((s) => stmtHtml(s, s.points?.length ? s.points : q.points, false)).join("")}
     <div class="row" style="margin-top:12px"><span class="small muted">相关ポイント：${ptLinks(q.points)}</span><span class="spacer"></span>${C.ai() ? `<button class="btn" id="kkAsk">问 AI 老师</button>` : ""}<button class="btn primary" id="kkNext">${run.preset && last ? "回到成绩" : "下一题 →"}</button></div>
+    ${srcHtml(q.id, q)}
   </div>`;
 }
 function answerQ(q, n) {
