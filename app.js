@@ -1,11 +1,13 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=0ac28674bc";
-import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=0ac28674bc";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=0ac28674bc";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=0ac28674bc";
-import { mountLecture } from "./lecture.js?v=0ac28674bc";
-import { loadData } from "./store.js?v=0ac28674bc";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=0ac28674bc";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=e204e087b6";
+import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=e204e087b6";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=e204e087b6";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=e204e087b6";
+import { mountLecture } from "./lecture.js?v=e204e087b6";
+import { loadData } from "./store.js?v=e204e087b6";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=e204e087b6";
+import { streamClaude, testKey } from "./claudeapi.js?v=e204e087b6";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=e204e087b6";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -937,7 +939,33 @@ async function send(text) {
   touchDay(); save();
   if (cur.id === id) { cur.streaming = false; $("#send").disabled = false; renderMsgs(); }
 }
+// 直连 API 时在浏览器里拼材料（和本机服务 server.mjs 的 buildPrompt 一样）
+async function apiPrompt({ pointId, history = [], notes = "", kind }) {
+  const pt = POINT_BY_ID[pointId];
+  const hist = kind === "explain" ? [{ role: "user", content: EXPLAIN_PROMPT }]
+    : kind === "cards" ? [{ role: "user", content: CARDS_PROMPT }] : history;
+  const [txt, L, R] = await Promise.all([loadPoint(pointId).catch(() => null),
+    loadData(`lecture/${pt.book}.json`), loadData(`lecture/${pt.book}.points.json`)]);
+  const lec = lectureSlice(L, S.points[pointId]?.lec || R?.points?.[pointId]);
+  const full = composePrompt(pt, txt, lec, hist, notes);
+  // 材料部分固定不变（加缓存），之前的对话 + 这次的问题放后面
+  let cut = full.indexOf("\n\n【之前的对话】");
+  if (cut < 0) cut = full.lastIndexOf("\n\n【学生现在说】");
+  return { material: full.slice(0, cut), rest: full.slice(cut + 2), effort: kind ? "high" : "medium" };
+}
 async function streamAI(body, onText) {
+  if (ENV.aiMode === "api") {
+    let text = "", pending = false;
+    try {
+      const pr = await apiPrompt(body);
+      text = await streamClaude({ key: apiKey(), system: SYSTEM, ...pr }, (t) => {
+        text = t;
+        if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; onText(text); }); }
+      });
+    } catch (e) { text += `\n\n网络错误：${e.message}`; }
+    onText(text);
+    return text;
+  }
   let text = "";
   try {
     const res = await fetch(`${ENV.aiBase}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -966,6 +994,11 @@ const AI_LABEL = {
 };
 async function refreshAI(force = false) {
   const el = $("#aiStatus");
+  if (ENV.aiMode === "api") {
+    el.className = "ai-dot ok"; el.querySelector(".txt").textContent = "Claude API";
+    el.title = "这台设备用 API Key 直连 Claude（按量计费）。点这里去「同步」管理 Key";
+    return;
+  }
   if (force) { el.className = "ai-dot checking"; el.querySelector(".txt").textContent = "Claude 检查中…"; }
   let s;
   try { s = await fetch(`${ENV.aiBase}/api/ai-status${force ? "?force" : ""}`).then((r) => r.json()); }
@@ -975,16 +1008,27 @@ async function refreshAI(force = false) {
   el.querySelector(".txt").textContent = s.state === "ok" && s.plan ? `${txt} · ${s.plan}` : txt;
   el.title = `${tip}${s.detail ? `（${s.detail}）` : ""}\n点击重新检查`;
 }
+let aiTimer = 0;
 function initAIStatus() {
   const el = $("#aiStatus");
+  clearInterval(aiTimer);
+  el.onclick = null;
   if (!ENV.ai) {
-    el.className = "ai-dot off"; el.querySelector(".txt").textContent = "AI 仅电脑可用";
-    el.title = "这台设备不连接 Claude。听原文、讲义、闪卡、做题、复习都能用；问 AI 请在电脑上。";
+    el.className = "ai-dot off"; el.querySelector(".txt").textContent = "AI 未开启";
+    el.title = "这台设备不连接 Claude。听原文、讲义、闪卡、做题、复习都能用。\n要用 AI：在电脑上开本机服务，或者点这里去「同步」填 Claude API Key。";
+    el.onclick = () => { location.hash = "#/sync"; };
     return;
   }
-  el.addEventListener("click", () => refreshAI(true));
+  if (ENV.aiMode === "api") { el.onclick = () => { location.hash = "#/sync"; }; refreshAI(); return; }
+  el.onclick = () => refreshAI(true);
   refreshAI();
-  setInterval(refreshAI, 60_000);
+  aiTimer = setInterval(refreshAI, 60_000);
+}
+// AI 开关变了（本机连上 / 填了或删了 Key）：刷新右上角和当前页面上的 AI 按钮
+function aiChanged() {
+  document.body.classList.toggle("no-ai", !ENV.ai);
+  initAIStatus();
+  if (!(cur?.streaming)) route();
 }
 
 // ---------------- 今日复习 ----------------
@@ -1246,7 +1290,7 @@ function viewSync() {
   const chats = pts.reduce((n, p) => n + (p.chat?.length || 0), 0);
   $("#app").innerHTML = `<h1>同步</h1>
   <div class="card kv">
-    <div><span>当前设备</span><b>${ENV.local ? "电脑 · 本地版（AI 可用）" : ENV.ai ? "电脑 · 线上版（AI 借本机服务）" : "其他设备（无 AI）"}</b></div>
+    <div><span>当前设备</span><b>${ENV.local ? "电脑 · 本地版（AI 走 Claude 套餐）" : ENV.aiMode === "local" ? "电脑 · 线上版（AI 借本机服务，走 Claude 套餐）" : ENV.aiMode === "api" ? "线上版（AI 走 API Key，按量计费）" : "其他设备（无 AI）"}</b></div>
     <div><span>同步</span><b>${esc(syncTip())}</b>${c ? `<button class="btn sm" id="syncNow">立即同步</button>` : ""}</div>
     <div><span>学习记录</span><b>${booted ? `学过 ${learned} 节 · 掌握 ${mastered} 节 · 闪卡记住 ${cards} 张 · 对话 ${chats} 条 · 学习 ${Object.keys(S.days).length} 天` : "—"}</b></div>
   </div>
@@ -1258,6 +1302,18 @@ function viewSync() {
     </div>
     <div class="small" id="ghMsg" style="margin-top:6px"></div>
   </div>
+  ${ENV.local ? "" : `<div class="card">
+    <div class="row"><h2 style="margin:0">AI（Claude API Key）</h2><span class="spacer"></span>
+      <span class="small ${apiKey() ? "" : "muted"}">${apiKey() ? "这台设备已保存" : "这台设备还没填"}</span></div>
+    <p class="small muted" style="margin:6px 0 8px">连不上电脑上的本机服务时（比如手机），用 API Key 直接问 Claude。按用量计费，跟 Claude 套餐分开；电脑上本机服务开着时仍然优先走套餐。
+      Key 在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> 创建，只保存在这台设备的浏览器里，不会同步到仓库。建议在 Console 里给它设一个每月花费上限。</p>
+    <div class="row">
+      <input id="apiKey" class="btn" type="password" autocomplete="off" style="flex:1;min-width:220px" placeholder="${apiKey() ? "Key 已保存，要换就重新填" : "sk-ant-…"}">
+      <button class="btn primary" id="keySave">${apiKey() ? "更换" : "保存"}</button>
+      ${apiKey() ? `<button class="btn" id="keyOut">删除 Key</button>` : ""}
+    </div>
+    <div class="small" id="keyMsg" style="margin-top:6px"></div>
+  </div>`}
   <div class="card">
     <div class="row"><h2 style="margin:0">定位书签</h2><span class="spacer"></span>
       <span class="small ${bmInstalled() ? "" : "muted"}">${bmInstalled() ? "这台设备已装好" : "这台设备还没装"}</span></div>
@@ -1283,6 +1339,15 @@ function viewSync() {
       viewSync();
     } catch (e) { setGhCfg(old); $("#ghMsg").textContent = `${e.message}`; }
   };
+  if ($("#keySave")) $("#keySave").onclick = async () => {
+    const k = $("#apiKey").value.trim();
+    if (!k) return ($("#keyMsg").textContent = "请先填写 API Key");
+    $("#keyMsg").textContent = "检查中…";
+    try { await testKey(k); } catch (e) { return ($("#keyMsg").textContent = e.message); }
+    setApiKey(k); useApiFallback(); aiChanged(); viewSync();
+    $("#keyMsg").textContent = "已保存，可以问 AI 了";
+  };
+  if ($("#keyOut")) $("#keyOut").onclick = () => { if (confirm("从这台设备删除 API Key？")) { setApiKey(""); useApiFallback(); aiChanged(); viewSync(); } };
   if ($("#ghOut")) $("#ghOut").onclick = () => { if (confirm("从这台设备删除令牌？（仓库里的记录不受影响）")) { setGhCfg(null); viewSync(); renderNav(); } };
   if ($("#bmMark")) $("#bmMark").onclick = () => { setBmInstalled(true); viewSync(); };
   if ($("#bmReset")) $("#bmReset").onclick = () => { setBmInstalled(false); viewSync(); };
@@ -1527,6 +1592,7 @@ async function boot2() {
 }
 (async () => {
   await detectEnv();
+  if (!ENV.local) useApiFallback(); // 有 Key 先用 API，本机服务连上了再切回套餐
   document.body.classList.toggle("no-ai", !ENV.ai);
   initAIStatus();
   // 外部设备：没有令牌就只能先去填令牌
@@ -1542,12 +1608,7 @@ async function boot2() {
       ? "Chrome 拒绝了这个网站访问本机服务。点地址栏左边的图标 → 网站设置，把「此设备上的应用」（访问本机的应用和服务，不是「本地网络」）改成允许，然后刷新。"
       : "Chrome 会弹出「访问此设备上的其他应用和服务」，点允许就能用电脑上的 Claude。没看到弹窗：点地址栏左边的图标 → 本地网络访问 → 允许，然后刷新。";
   });
-  if (!ENV.local) probeLocalAI().then((ok) => {
-    if (!ok) return;
-    document.body.classList.remove("no-ai");
-    initAIStatus();
-    if (!(cur?.streaming)) route();
-  });
+  if (!ENV.local) probeLocalAI().then((ok) => { if (ok) aiChanged(); });
   setInterval(() => { if (ghCfg() && document.visibilityState === "visible") doSync(); }, 120_000);
   document.addEventListener("visibilitychange", () => { if (ghCfg()) doSync(); });
 })();

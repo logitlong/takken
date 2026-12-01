@@ -1,13 +1,15 @@
 // 数据层：内容（原文/音频/讲义/闪卡）和学习记录。
 // - 电脑上（本地服务 npm start）：内容走本地 /api，AI 可用；填了令牌就把学习记录同步到 GitHub。
-// - 手机/其他设备（GitHub Pages）：内容用令牌从私有仓库读取（并缓存在本机），学习记录同步到 GitHub；没有 AI。
+// - 手机/其他设备（GitHub Pages）：内容用令牌从私有仓库读取（并缓存在本机），学习记录同步到 GitHub；
+//   填了 Claude API Key 就直连 Claude API（按量计费），没填就没有 AI。
 
 // aiBase：AI 接口的地址。本地版是同一个服务（""）；线上版在电脑上时借本机服务 http://127.0.0.1:4173
-export const ENV = { local: false, ai: false, aiBase: "" };
+// aiMode："local" 走本机 Claude 登录（套餐额度）；"api" 浏览器直连 Claude API（API Key，按量计费）。本机能连上时总是优先本机。
+export const ENV = { local: false, ai: false, aiBase: "", aiMode: "" };
 const LOCAL_AI = "http://127.0.0.1:4173";
 export const DEFAULT_REPO = "logitlong/takken-study";
 const CONTENT_REF = "main", PROGRESS_REF = "progress", PROGRESS_FILE = "progress.json";
-const K = { cfg: "takken.gh", state: "takken.state" };
+const K = { cfg: "takken.gh", state: "takken.state", key: "takken.apikey" };
 
 // ---------- 设置 ----------
 export function ghCfg() {
@@ -18,11 +20,21 @@ export function setGhCfg(c) {
   remoteSha = null;
 }
 
+// Claude API Key：只存在这台设备的浏览器里，不同步、不进仓库
+export function apiKey() { try { return localStorage.getItem(K.key) || ""; } catch { return ""; } }
+export function setApiKey(k) { try { k ? localStorage.setItem(K.key, k) : localStorage.removeItem(K.key); } catch {} }
+// 本机连不上时，有 Key 就切到 API；Key 删掉了就关掉
+export function useApiFallback() {
+  if (ENV.aiMode === "local") return ENV.ai;
+  if (apiKey()) { ENV.ai = true; ENV.aiMode = "api"; } else { ENV.ai = false; ENV.aiMode = ""; }
+  return ENV.ai;
+}
+
 export async function detectEnv() {
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
     try {
       const h = await fetch("/api/health").then((r) => r.json());
-      if (h.ai) { ENV.local = true; ENV.ai = true; }
+      if (h.ai) { ENV.local = true; ENV.ai = true; ENV.aiMode = "local"; }
     } catch {}
   }
   return ENV;
@@ -37,14 +49,14 @@ export async function localNetPermission() {
   return "";
 }
 export async function probeLocalAI() {
-  if (ENV.local || ENV.ai) return ENV.ai;
+  if (ENV.aiMode === "local") return true;
   const touchOnly = matchMedia("(pointer: coarse)").matches && !matchMedia("(pointer: fine)").matches;
   if (touchOnly) return false;
   try {
     const h = await fetch(`${LOCAL_AI}/api/health`, { signal: AbortSignal.timeout(120_000), cache: "no-store" }).then((r) => r.json());
-    if (h.ai) { ENV.ai = true; ENV.aiBase = LOCAL_AI; }
+    if (h.ai) { ENV.ai = true; ENV.aiMode = "local"; ENV.aiBase = LOCAL_AI; return true; }
   } catch {}
-  return ENV.ai;
+  return false;
 }
 
 // ---------- GitHub API ----------
