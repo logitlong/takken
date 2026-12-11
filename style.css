@@ -1017,3 +1017,80 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .aip-ph.on::before { background: var(--accent); }
 .aip-ph.past { opacity: .5; }
 .aip-ph-d { color: var(--muted); }
+/* ===== 学习规划图表 ===== */
+:root { --k-learn: #5b8def; --k-review: #1d9e75; --k-cards: #9b6bd6; --k-quiz: #e0a030; --k-wrong: #e0605a; --k-mock: #d6699c; --k-other: #8a93a3; }
+.k-learn { --k: var(--k-learn); } .k-review { --k: var(--k-review); } .k-cards { --k: var(--k-cards); } .k-quiz { --k: var(--k-quiz); }
+.k-wrong { --k: var(--k-wrong); } .k-mock { --k: var(--k-mock); } .k-other { --k: var(--k-other); }
+.aip-tips { margin: 10px 0 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: var(--accent-soft); font-size: 13px; line-height: 1.7; }
+.aip-sum { margin: 10px 0 6px; }
+.aip-sum b { font-size: 20px; }
+.aip-tbar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.aip-tbar i { background: var(--k); }
+.aip-tbar i.done { opacity: .3; }
+.aip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 4px; color: var(--muted); }
+.aip-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.aip-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--k); display: inline-block; }
+.aip-legend i.mb-plan { background: var(--line-2); } .aip-legend i.mb-real { background: var(--good); }
+.aip-kd { flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--k); }
+/* 本周看板 */
+.aip-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+@media (max-width: 1100px) { .aip-week { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+.aip-wd { padding: 8px; border-radius: 8px; background: var(--sunk); font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.aip-wd.on { outline: 2px solid var(--accent); }
+.aip-wd.past { opacity: .6; }
+.aip-wd-h { display: flex; justify-content: space-between; }
+.aip-mb { position: relative; height: 6px; border-radius: 3px; background: transparent; }
+.aip-mb i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; }
+.aip-mb i.plan { background: var(--line-2); } .aip-mb i.real { background: var(--good); }
+.aip-mn { margin-top: -2px; }
+.aip-wd-f { font-weight: 600; }
+.aip-it { display: block; padding: 3px 6px; border-radius: 5px; border-left: 3px solid var(--k); background: var(--panel); color: var(--ink); text-decoration: none; line-height: 1.4; }
+a.aip-it:hover { background: color-mix(in srgb, var(--k) 12%, var(--panel)); }
+.aip-it.ok { opacity: .55; text-decoration: line-through; }
+/* 本月 */
+.aip-sub { margin: 8px 0 4px; }
+.aip-targets { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.aip-tg { display: grid; grid-template-columns: minmax(0, 1fr) 160px 56px; gap: 10px; align-items: center; font-size: 13.5px; }
+.aip-tg-b { height: 10px; border-radius: 5px; background: var(--sunk); overflow: hidden; }
+.aip-tg-b i { display: block; height: 100%; background: var(--good); }
+.aip-tg-v { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .aip-tg { grid-template-columns: minmax(0, 1fr) 80px 48px; } }
+.aip-weeks { display: flex; gap: 4px; margin-top: 12px; }
+.aip-wk { min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--sunk); font-size: 12.5px; border-top: 3px solid var(--line-2); }
+.aip-wk.on { border-top-color: var(--accent); background: var(--accent-soft); }
+.aip-wk.past { opacity: .5; }
+/* 总规划时间轴 */
+.gantt { position: relative; margin: 12px 0 4px; padding: 22px 0 6px; }
+.g-axis { position: absolute; left: 0; right: 0; top: 0; height: 18px; border-bottom: 1px solid var(--line); }
+.g-axis span { position: absolute; transform: translateX(-1px); font-size: 11px; color: var(--muted); border-left: 1px solid var(--line); padding-left: 3px; height: 18px; }
+.g-ms { position: relative; height: 12px; margin-bottom: 4px; }
+.g-ms i { position: absolute; top: 1px; width: 9px; height: 9px; background: var(--warn); transform: translateX(-50%) rotate(45deg); }
+.g-row { position: relative; height: 28px; margin-bottom: 4px; }
+.g-bar { position: absolute; top: 0; height: 100%; border-radius: 6px; background: var(--bk, var(--accent)); color: #fff; font-size: 12px; cursor: pointer; overflow: hidden; display: flex; align-items: center; padding: 0 8px; opacity: .8; }
+.g-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-bar.sel { opacity: 1; box-shadow: 0 0 0 2px var(--ink); }
+.g-bar.past { opacity: .35; }
+.g-now, .g-exam { position: absolute; top: 18px; bottom: 0; border-left: 2px solid var(--accent); }
+.g-exam { border-left-color: var(--bad); }
+.g-now span, .g-exam span { position: absolute; bottom: -16px; left: -12px; font-size: 11px; color: var(--accent); white-space: nowrap; }
+.g-exam span { color: var(--bad); left: -24px; }
+.aip-ms { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 18px; color: var(--ink-2); }
+.aip-ms span::first-letter { color: var(--warn); }
+.aip-ms .past { opacity: .5; }
+.aip-ph-card { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--sunk); }
+.aip-ph-card .row { gap: 6px; flex-wrap: wrap; }
+.aip-bk { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bk-soft); color: var(--bk-ink, var(--bk)); }
+.aip-ph-m { display: flex; gap: 16px; margin: 6px 0; color: var(--ink-2); }
+.aip-goals { margin: 4px 0 0; padding-left: 1.2em; line-height: 1.7; font-size: 13.5px; }
+.aip-habits { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; align-items: center; }
+.aip-habits span { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--good); color: var(--good); }
+.aip-pend-tag { display: inline-block; margin-top: 8px; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--warn); color: #fff; }
+/* 提醒条、输入 */
+.aip-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--sunk); font-size: 13px; border-left: 3px solid var(--accent); }
+.aip-banner.behind { border-left-color: var(--warn); }
+.aip-banner.ahead { border-left-color: var(--good); }
+.aip-btns { display: flex; gap: 8px; align-self: flex-end; }
+.aip-log { margin-top: 10px; }
+.aip-log div { padding: 2px 0; }
+@media (max-width: 960px) { .aip-btns { align-self: stretch; } .aip-btns .btn { flex: 1; } }
+.g-lbl { position: absolute; top: 5px; font-size: 12px; white-space: nowrap; color: var(--ink-2); cursor: pointer; }

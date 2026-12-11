@@ -225,7 +225,10 @@ export function merge(a, b) {
   out.plan = (b.plan?.t || 0) > (a.plan?.t || 0) ? b.plan : a.plan;
   // AI 规划三层（总规划 / 本周 / 今天）各自取新的
   out.aiPlan = {};
-  for (const k of ["master", "week", "day"]) { const x = a.aiPlan?.[k], y = b.aiPlan?.[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v) out.aiPlan[k] = v; }
+  for (const k of ["master", "month", "week", "day", "pendingMaster"]) { const x = a.aiPlan?.[k], y = b.aiPlan?.[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v) out.aiPlan[k] = v; }
+  if (out.aiPlan.pendingMaster && (out.aiPlan.master?.t || 0) > out.aiPlan.pendingMaster.t) delete out.aiPlan.pendingMaster; // 别的设备已经重做 / 采用了
+  const ch = new Map(); for (const c of [...(a.aiPlan?.changes || []), ...(b.aiPlan?.changes || [])]) ch.set(c.t, c);
+  if (ch.size) out.aiPlan.changes = [...ch.values()].sort((x, y) => x.t - y.t).slice(-50);
   // 每日学习记录 daylog[日期][节] = { a, v, r: 秒, ev: [事件] }：秒数取大的，事件取并集
   out.daylog = {};
   for (const L of [a.daylog, b.daylog]) for (const [d, pts] of Object.entries(L || {})) for (const [id, x] of Object.entries(pts)) {

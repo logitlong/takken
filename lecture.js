@@ -2,10 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=4feae01eb6";
-import { loadData } from "./store.js?v=4feae01eb6";
-import { fitBar } from "./toolbar.js?v=4feae01eb6";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=4feae01eb6";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=f4e35fd083";
+import { loadData } from "./store.js?v=f4e35fd083";
+import { fitBar } from "./toolbar.js?v=f4e35fd083";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=f4e35fd083";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};

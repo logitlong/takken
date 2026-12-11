@@ -1,16 +1,16 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=4feae01eb6";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f4e35fd083";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=4feae01eb6";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=4feae01eb6";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=4feae01eb6";
-import { mountLecture } from "./lecture.js?v=4feae01eb6";
-import { fitBar } from "./toolbar.js?v=4feae01eb6";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=4feae01eb6";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=4feae01eb6";
-import { loadData } from "./store.js?v=4feae01eb6";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=4feae01eb6";
-import { streamClaude, testKey } from "./claudeapi.js?v=4feae01eb6";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=4feae01eb6";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=f4e35fd083";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=f4e35fd083";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=f4e35fd083";
+import { mountLecture } from "./lecture.js?v=f4e35fd083";
+import { fitBar } from "./toolbar.js?v=f4e35fd083";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=f4e35fd083";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=f4e35fd083";
+import { loadData } from "./store.js?v=f4e35fd083";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=f4e35fd083";
+import { streamClaude, testKey } from "./claudeapi.js?v=f4e35fd083";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=f4e35fd083";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -157,18 +157,23 @@ function dayHtml(d) {
 }
 
 // ---------------- AI 学习规划（首页） ----------------
-// 三层：总规划（到考试）→ 本周 → 今天。电脑上用本机 Claude 生成（手机没有 AI，只看、打勾）；存在 S.aiPlan，会同步
-// S.aiPlan = { master: {say, phases, habits, wish, t}, week: {from, say, days, wish, t}, day: {d, say, tasks, wish, t} }
+// 四层：总规划（到考试）→ 本月 → 本周 → 今天。电脑上用本机 Claude 生成（手机没有 AI，只看、打勾）；存在 S.aiPlan，会同步
+// S.aiPlan = { master, month, week, day, pendingMaster: {plan, note, t}, changes: [{t, d, text, note, levels}] }
+// 都用图表展示：总规划=时间轴，本月=目标进度条+周条，本周=7 天看板，今天=时间条+任务
 const AI_KIND = { learn: "学新课", review: "复习", cards: "闪卡", quiz: "做题", wrong: "错题", mock: "模考", other: "其他" };
-const AIP_TABS = [["day", "今天"], ["week", "本周"], ["master", "总规划"]];
+const AIP_TABS = [["day", "今天"], ["week", "本周"], ["month", "本月"], ["master", "总规划"]];
+const AIP_NAME = { day: "今天", week: "本周", month: "本月", master: "总规划" };
 const aiPlan = () => (S.aiPlan ||= {});
+const isDate = (x) => /^\d{4}-\d\d-\d\d$/.test(x || "");
+const md3 = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+const wkOf = (d) => "日一二三四五六"[new Date(d).getDay()];
 const aiPlanHref = (t) => t.point && POINT_BY_ID[t.point] ? `#/p/${t.point}${t.kind === "review" ? "/review" : ""}` : { review: "#/review", quiz: "#/kk", wrong: "#/kk/wrong", mock: "#/kk" }[t.kind] || "";
-// 有些任务看学习记录就知道做没做：学新课（这节学过了）、复习这节（今天打过分）、这节闪卡（今天练了 5 张以上）
-function autoDone(t) {
+// 有些任务看学习记录就知道做没做：学新课（这节学过了）、复习这节（那天打过分）、这节闪卡（那天练了 5 张以上）
+function autoDone(t, d = today()) {
   const p = t.point && S.points[t.point]; if (!p) return false;
   if (t.kind === "learn") return isStudied(p.status);
-  if (t.kind === "review") return (S.daylog?.[today()]?.[t.point]?.ev || []).some((e) => e.startsWith("rv:"));
-  if (t.kind === "cards") return (S.cardLog || []).filter((e) => e[0] === t.point && dateOf(e[3]) === today()).length >= 5;
+  if (t.kind === "review") return (S.daylog?.[d]?.[t.point]?.ev || []).some((e) => e.startsWith("rv:"));
+  if (t.kind === "cards") return (S.cardLog || []).filter((e) => e[0] === t.point && dateOf(e[3]) === d).length >= 5;
   return false;
 }
 const taskDone = (t) => t.done || autoDone(t);
@@ -179,11 +184,33 @@ function taskSub(t) { // 学新课的任务顺便显示 ①② 进度
 }
 const dayPlan = () => (aiPlan().day?.d === today() ? aiPlan().day : null);
 const weekPlan = () => { const w = aiPlan().week; return w && w.days?.some((x) => x.d >= today()) ? w : null; };
+const monthPlan = () => { const m = aiPlan().month; return m && m.to >= today() ? m : null; };
+const tipsOf = (x) => (Array.isArray(x?.tips) ? x.tips : x?.say ? [x.say] : []);
+const minsAt = (d) => Math.round(Object.values(S.daylog?.[d] || {}).reduce((n, x) => n + (x.a || 0) + (x.v || 0) + (x.r || 0), 0) / 60);
+
+// ----- AI 返回的 JSON 整理成固定格式 -----
+const str = (x) => String(x ?? "").trim();
+const normTask = (x) => ({ text: str(x.text), point: POINT_BY_ID[x.point] ? x.point : "", kind: AI_KIND[x.kind] ? x.kind : "other", mins: Number(x.mins) || 0 });
+const normTips = (j) => (Array.isArray(j.tips) ? j.tips : j.say ? [j.say] : []).map(str).filter(Boolean).slice(0, 5);
+const NORM = {
+  day(j) { const tasks = (j.tasks || []).filter((x) => x?.text).map((x) => ({ ...normTask(x), done: false })); if (!tasks.length) throw new Error("没有排出任务"); return { d: today(), tips: normTips(j), tasks }; },
+  week(j) { const days = (j.days || []).filter((x) => isDate(x?.d)).map((x) => ({ d: x.d, focus: str(x.focus), mins: Number(x.mins) || 0, items: (x.items || []).map((it) => typeof it === "string" ? { text: it, point: "", kind: "other" } : normTask(it)).filter((it) => it.text) }));
+    if (!days.length) throw new Error("没有排出每天的安排"); return { from: today(), tips: normTips(j), days }; },
+  month(j) { const weeks = (j.weeks || []).filter((x) => isDate(x?.from) && isDate(x?.to)).map((x) => ({ from: x.from, to: x.to, focus: str(x.focus) }));
+    const targets = (j.targets || []).filter((x) => x?.text).map((x) => ({ text: str(x.text), points: (x.points || []).filter((id) => POINT_BY_ID[id]) }));
+    if (!targets.length && !weeks.length) throw new Error("没有排出本月目标");
+    return { from: today(), to: weeks.length ? weeks.at(-1).to : addDays(30), tips: normTips(j), targets, weeks }; },
+  master(j) { const phases = (j.phases || []).filter((x) => x?.title && isDate(x.from) && isDate(x.to)).map((x) => ({ from: x.from, to: x.to, title: str(x.title),
+      books: (x.books || []).filter((b) => BOOK_BY_ID[b]), goals: (x.goals || []).map(str).filter(Boolean), mins: Number(x.mins) || 0, minsWeekend: Number(x.minsWeekend) || 0 }));
+    if (!phases.length) throw new Error("没有排出阶段");
+    return { tips: normTips(j), phases, milestones: (j.milestones || []).filter((x) => isDate(x?.d) && x.text).map((x) => ({ d: x.d, text: str(x.text) })), habits: (j.habits || []).map(str).filter(Boolean) }; },
+};
+
 async function planContext() {
   const [{ m: freq, nExams }, acc] = await Promise.all([pointInfo().catch(() => ({ m: new Map(), nExams: 0 })), courseAccuracy().catch(() => [])]);
   const now = new Date(), A = aiPlan();
-  const lines = [`今天：${today()}（周${"日一二三四五六"[now.getDay()]}），现在 ${now.toTimeString().slice(0, 5)}；考试：${EXAM_DATE}（还有 ${daysBetween(today(), EXAM_DATE)} 天）`];
-  lines.push(`\n【科目】` + BOOKS.map((b) => { const x = bookStat(b); return `${b.title}（本试 ${b.examQ} 题）：${x.total ? `已导入 ${x.total} 节，学过 ${x.m + x.d}，学习中 ${x.l}` : "教材还没导入"}`; }).join("；"));
+  const lines = [`今天：${today()}（周${wkOf(today())}），现在 ${now.toTimeString().slice(0, 5)}；考试：${EXAM_DATE}（还有 ${daysBetween(today(), EXAM_DATE)} 天）`];
+  lines.push(`\n【科目】` + BOOKS.map((b) => { const x = bookStat(b); return `${b.id} ${b.title}（本试 ${b.examQ} 题）：${x.total ? `已导入 ${x.total} 节，学过 ${x.m + x.d}，学习中 ${x.l}` : "教材还没导入"}`; }).join("；"));
   lines.push(`\n【所有节】格式：id | 科目 コース › ポイント | 重要度 | 近${nExams}场出题场数 | 状态 | ①听懂进度 ②讲义 | 下次复习 | 闪卡+真题正确率`);
   for (const pt of POINTS) {
     const p = S.points[pt.id] || {}, f = freq.get(pt.id), a = accOf(p), r = p.review;
@@ -197,77 +224,184 @@ async function planContext() {
   for (let i = 13; i >= 0; i--) { const d = addDays(-i), x = dayData(d); if (!x.any) continue;
     lines.push(`${d}：${minsOf(x.secs) || "—"}；${x.rows.map((o) => `${POINT_BY_ID[o.id].title}${o.ev.length ? `(${o.ev.map((e) => EV[e]?.[0] || e).join(",")})` : ""}`).join("、")}${x.q ? `；做题 ${x.q}（对 ${x.qOk}）` : ""}`); }
   const lm = lastMock(); lines.push(lm ? `最近模考：${dateOf(lm.t)} ${lm.title} ${lm.score}/${lm.n}` : "还没做过模考");
-  if (A.master) lines.push(`\n【已有总规划】（${new Date(A.master.t).toLocaleDateString("sv-SE")} 做的）${A.master.say}\n` + A.master.phases.map((x) => `${x.from}〜${x.to} ${x.title}：${x.goal}（${x.daily}）`).join("\n") + (A.master.habits?.length ? `\n习惯：${A.master.habits.join("；")}` : ""));
-  const w = weekPlan(); if (w) lines.push(`\n【已有本周规划】${w.say}\n` + w.days.map((x) => `${x.d} ${x.focus}（${x.mins} 分钟）：${x.items.join("；")}`).join("\n"));
+  if (A.master) lines.push(`\n【已有总规划】${tipsOf(A.master).join("；")}\n` + A.master.phases.map((x) => `${x.from}〜${x.to} ${x.title}（${x.books?.join(",") || ""}；平日 ${x.mins} 分 / 周末 ${x.minsWeekend} 分）：${(x.goals || []).join("；")}`).join("\n")
+    + (A.master.milestones?.length ? `\n里程碑：${A.master.milestones.map((m) => `${m.d} ${m.text}`).join("；")}` : "") + (A.master.habits?.length ? `\n习惯：${A.master.habits.join("；")}` : ""));
+  const m = monthPlan(); if (m) lines.push(`\n【已有本月规划】${m.from}〜${m.to}\n目标：${m.targets.map((t) => `${t.text}（${t.points.filter((id) => isStudied(statusOf(id))).length}/${t.points.length} 节已学过）`).join("；")}\n` + m.weeks.map((w) => `${w.from}〜${w.to} ${w.focus}`).join("\n"));
+  const w = weekPlan(); if (w) lines.push(`\n【已有本周规划】\n` + w.days.map((x) => `${x.d} ${x.focus}（计划 ${x.mins} 分钟${x.d < today() ? `，实际 ${minsAt(x.d)} 分钟` : ""}）：${x.items.map((it) => `${it.point && autoDone(it, x.d) ? "[已完成]" : ""}${it.text}`).join("；")}`).join("\n"));
   const dp = dayPlan(); if (dp) lines.push(`\n【今天已有的规划和完成情况】\n` + dp.tasks.map((t) => `${taskDone(t) ? "[已完成]" : "[未完成]"} ${t.text}`).join("\n"));
+  if (A.changes?.length) lines.push(`\n【以前的调整记录】\n` + A.changes.slice(-10).map((c) => `${c.d}：${c.note}`).join("\n"));
   return lines.join("\n");
 }
-let aipTab = null;
+
+// ----- 进度偏离：这周到昨天为止，计划的事做了多少、时间学了多少 -----
+function driftInfo() {
+  const w = weekPlan(); if (!w) return null;
+  const past = w.days.filter((x) => x.d < today()); if (!past.length) return null;
+  const items = past.flatMap((x) => x.items.filter((it) => it.point && ["learn", "review", "cards"].includes(it.kind)).map((it) => autoDone(it, x.d) || (it.kind === "learn" && isStudied(statusOf(it.point)))));
+  const done = items.filter(Boolean).length, plan = past.reduce((n, x) => n + x.mins, 0), real = past.reduce((n, x) => n + minsAt(x.d), 0);
+  const ahead = w.days.filter((x) => x.d > today()).flatMap((x) => x.items).filter((it) => it.kind === "learn" && it.point && isStudied(statusOf(it.point))).length;
+  if ((items.length >= 2 && done / items.length < 0.5) || (plan >= 60 && real < plan * 0.5))
+    return { kind: "behind", text: `这周到昨天：计划的课 ${done}/${items.length} 项完成，时间 ${real}/${plan} 分钟`, ask: `这周进度落后了（计划的课 ${done}/${items.length} 项完成，计划 ${plan} 分钟、实际只学了 ${real} 分钟），请按实际情况调整。` };
+  if (ahead >= 2) return { kind: "ahead", text: `进度比计划快：后面几天的 ${ahead} 节课已经学过了`, ask: `这周进度比计划快（后面几天的 ${ahead} 节已经学过），请往后多排一些。` };
+  return null;
+}
+
+// ----- 图表 -----
+const kindBar = (tasks) => { const tot = tasks.reduce((n, t) => n + (t.mins || 0), 0) || 1;
+  return `<div class="aip-tbar">${tasks.map((t) => `<i class="k-${t.kind} ${taskDone(t) ? "done" : ""}" style="flex:${t.mins || 5}" title="${esc(t.text)}（${t.mins} 分钟）"></i>`).join("")}</div>`; };
+const kindLegend = (tasks) => `<div class="aip-legend small">${[...new Set(tasks.map((t) => t.kind))].map((k) => `<span><i class="k-${k}"></i>${AI_KIND[k]} ${tasks.filter((t) => t.kind === k).reduce((n, t) => n + t.mins, 0)} 分</span>`).join("")}</div>`;
+const tipsHtml = (x) => { const t = tipsOf(x); return t.length ? `<ul class="aip-tips">${t.map((y) => `<li>${esc(y)}</li>`).join("")}</ul>` : ""; };
+const bookTags = (ids) => (ids || []).map((b) => `<span class="aip-bk bk-${b}">${esc(BOOK_BY_ID[b].title)}</span>`).join("");
+
+function dayView(dp) {
+  const doneMin = dp.tasks.filter(taskDone).reduce((n, t) => n + t.mins, 0), all = dp.tasks.reduce((n, t) => n + t.mins, 0);
+  return `<div class="aip-sum"><b>${doneMin}</b> / ${all} 分钟 · ${dp.tasks.filter(taskDone).length}/${dp.tasks.length} 项 <span class="muted small">· 今天实际学了 ${minsAt(today())} 分钟</span></div>
+    ${kindBar(dp.tasks)}${kindLegend(dp.tasks)}
+    <div class="plan">${dp.tasks.map((t, i) => { const h = aiPlanHref(t), done = taskDone(t), auto = !t.done && autoDone(t);
+      return `<div class="plan-row ${done ? "done" : ""}"><button class="plan-ck aip-ck" data-aip="${i}" ${auto ? `disabled title="看学习记录已经完成了"` : `title="点一下打勾 / 取消"`}></button>
+      <i class="aip-kd k-${t.kind}"></i><div style="flex:1;min-width:0"><div>${esc(t.text)}</div><div class="small muted">${AI_KIND[t.kind]}${t.mins ? ` · ${t.mins} 分钟` : ""}${auto ? " · 已自动完成" : taskSub(t)}</div></div>${h && !done ? `<a class="btn sm" href="${h}">去做</a>` : ""}</div>`; }).join("")}</div>
+    ${tipsHtml(dp)}`;
+}
+function weekView(wp) {
+  const max = Math.max(1, ...wp.days.map((x) => Math.max(x.mins, x.d <= today() ? minsAt(x.d) : 0)));
+  return `<div class="aip-week">${wp.days.map((x) => { const real = x.d <= today() ? minsAt(x.d) : null;
+    return `<div class="aip-wd ${x.d === today() ? "on" : x.d < today() ? "past" : ""}">
+      <div class="aip-wd-h"><b>${x.d === today() ? "今天" : md3(x.d)}</b><span class="muted">周${wkOf(x.d)}</span></div>
+      <div class="aip-mb" title="计划 ${x.mins} 分钟${real !== null ? `，实际 ${real} 分钟` : ""}"><i class="plan" style="width:${(x.mins / max) * 100}%"></i>${real !== null ? `<i class="real" style="width:${(real / max) * 100}%"></i>` : ""}</div>
+      <div class="aip-mn small muted">${real !== null ? `${real} / ` : ""}${x.mins} 分</div>
+      <div class="aip-wd-f">${esc(x.focus)}</div>
+      ${x.items.map((it) => { const ok = it.point && (autoDone(it, x.d) || (it.kind === "learn" && isStudied(statusOf(it.point)))); const h = aiPlanHref(it);
+        return `<${h ? `a href="${h}"` : "div"} class="aip-it k-${it.kind} ${ok ? "ok" : ""}" title="${AI_KIND[it.kind]}">${ok ? "✓ " : ""}${esc(it.text)}</${h ? "a" : "div"}>`; }).join("")}</div>`; }).join("")}</div>
+    <div class="aip-legend small"><span><i class="mb-plan"></i>计划时间</span><span><i class="mb-real"></i>实际学的</span>${Object.entries(AI_KIND).filter(([k]) => wp.days.some((x) => x.items.some((it) => it.kind === k))).map(([k, v]) => `<span><i class="k-${k}"></i>${v}</span>`).join("")}</div>
+    ${tipsHtml(wp)}`;
+}
+function monthView(m) {
+  const span = Math.max(1, daysBetween(m.from, m.to) + 1);
+  return `<div class="aip-sub small muted">${md3(m.from)} 〜 ${md3(m.to)}</div>
+    <div class="aip-targets">${m.targets.map((t) => { const n = t.points.length, d = t.points.filter((id) => isStudied(statusOf(id))).length;
+      return `<div class="aip-tg"><div class="aip-tg-t">${esc(t.text)}</div>${n ? `<div class="aip-tg-b"><i style="width:${(d / n) * 100}%"></i></div><span class="aip-tg-v">${d}/${n} 节</span>` : `<span class="aip-tg-v muted">—</span>`}</div>`; }).join("")}</div>
+    <div class="aip-weeks">${m.weeks.map((w) => { const on = w.from <= today() && today() <= w.to;
+      return `<div class="aip-wk ${on ? "on" : w.to < today() ? "past" : ""}" style="flex:${daysBetween(w.from, w.to) + 1}"><div class="small muted">${md3(w.from)}–${md3(w.to)}</div><div>${esc(w.focus)}</div></div>`; }).join("")}</div>
+    ${tipsHtml(m)}`;
+}
+let aipPhase = null;
+function masterView(mp, pending) {
+  const t0 = [today(), ...mp.phases.map((x) => x.from)].sort()[0], t1 = [EXAM_DATE, ...mp.phases.map((x) => x.to)].sort().at(-1);
+  const span = Math.max(1, daysBetween(t0, t1));
+  const X = (d) => Math.max(0, Math.min(100, (daysBetween(t0, d) / span) * 100));
+  const ticks = []; for (let d = new Date(t0.slice(0, 7) + "-01"); d.toLocaleDateString("sv-SE") <= t1; d.setMonth(d.getMonth() + 1)) { const s = d.toLocaleDateString("sv-SE"); if (s >= t0) ticks.push(s); }
+  const curI = mp.phases.findIndex((x) => x.from <= today() && today() <= x.to);
+  const sel = mp.phases[aipPhase ?? (curI >= 0 ? curI : 0)] || mp.phases[0];
+  return `${pending ? `<div class="aip-pend-tag">AI 建议的新版本（还没采用）</div>` : ""}
+    <div class="gantt">
+      <div class="g-axis">${ticks.map((d) => `<span style="left:${X(d)}%">${+d.slice(5, 7)}月</span>`).join("")}</div>
+      <div class="g-ms">${(mp.milestones || []).map((m) => `<i style="left:${X(m.d)}%" title="${md3(m.d)} ${esc(m.text)}"></i>`).join("")}</div>
+      ${mp.phases.map((x, i) => { const l = X(x.from), w = Math.max(2, X(x.to) - X(x.from)), narrow = w < 22; // 条太窄就把名字写在旁边
+        return `<div class="g-row"><div class="g-bar ${x.books?.[0] ? `bk-${x.books[0]}` : ""} ${x === sel ? "sel" : ""} ${x.to < today() ? "past" : ""}" data-phase="${i}"
+        style="left:${l}%;width:${w}%" title="${md3(x.from)}〜${md3(x.to)} ${esc(x.title)}">${narrow ? "" : `<span>${esc(x.title)}</span>`}</div>
+        ${narrow ? `<span class="g-lbl" data-phase="${i}" style="${l + w > 70 ? `right:${100 - l + 1}%` : `left:${l + w + 1}%`}">${esc(x.title)}</span>` : ""}</div>`; }).join("")}
+      <div class="g-now" style="left:${X(today())}%"><span>今天</span></div>
+      <div class="g-exam" style="left:${X(EXAM_DATE)}%"><span>考试</span></div>
+    </div>
+    ${(mp.milestones || []).length ? `<div class="aip-ms small">${mp.milestones.map((m) => `<span class="${m.d < today() ? "past" : ""}">◆ ${md3(m.d)} ${esc(m.text)}</span>`).join("")}</div>` : ""}
+    ${sel ? `<div class="aip-ph-card"><div class="row"><b>${esc(sel.title)}</b>${bookTags(sel.books)}<span class="spacer"></span><span class="small muted">${md3(sel.from)} 〜 ${md3(sel.to)}</span></div>
+      <div class="aip-ph-m small"><span>平日 <b>${sel.mins || "—"}</b> 分钟/天</span><span>周末 <b>${sel.minsWeekend || "—"}</b> 分钟/天</span></div>
+      <ul class="aip-goals">${sel.goals.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
+    ${mp.habits?.length ? `<div class="aip-habits small"><b>每天的习惯</b>${mp.habits.map((h) => `<span>✓ ${esc(h)}</span>`).join("")}</div>` : ""}
+    ${tipsHtml(mp)}`;
+}
+
+let aipTab = null, aipBusy = "";
 function aiPlanHtml() {
   const A = aiPlan(), canGen = ENV.aiMode === "local";
   aipTab ||= "day";
-  const dp = dayPlan(), wp = weekPlan(), mp = A.master;
-  const nDone = dp ? dp.tasks.filter(taskDone).length : 0;
-  const tabs = `<div class="seg aip-tabs">${AIP_TABS.map(([k, v]) => `<button data-aipt="${k}" class="${aipTab === k ? "on" : ""}">${v}${k === "day" && dp ? ` ${nDone}/${dp.tasks.length}` : ""}${(k === "week" && !wp) || (k === "master" && !mp) ? ` <span class="muted">·未做</span>` : ""}</button>`).join("")}</div>`;
-  let body = "";
-  if (aipTab === "day") {
-    if (dp) body = `<div class="aip-say small">${esc(dp.say)}</div><div class="plan">${dp.tasks.map((t, i) => { const h = aiPlanHref(t), done = taskDone(t), auto = !t.done && autoDone(t);
-      return `<div class="plan-row ${done ? "done" : ""}"><button class="plan-ck aip-ck" data-aip="${i}" ${auto ? `disabled title="看学习记录已经完成了"` : `title="点一下打勾 / 取消"`}></button>
-      <div style="flex:1"><div>${esc(t.text)}</div><div class="small muted">${AI_KIND[t.kind] || ""}${t.mins ? ` · 约 ${t.mins} 分钟` : ""}${auto ? " · 已自动完成" : taskSub(t)}</div></div>${h && !done ? `<a class="btn sm" href="${h}">去做</a>` : ""}</div>`; }).join("")}</div>`;
-    else body = `<div class="empty small">${canGen ? `今天还没规划。${mp ? "" : "建议先做「总规划」，之后每天的任务会照着它排。"}说说今天的情况（有多少时间、想学什么），或者直接点按钮。` : "今天还没规划。到电脑上打开首页就会生成，生成后这里能看、能打勾。"}</div>`;
-  } else if (aipTab === "week") {
-    body = wp ? `<div class="aip-say small">${esc(wp.say)}</div><div class="aip-week">${wp.days.map((x) => `<div class="aip-wd ${x.d === today() ? "on" : x.d < today() ? "past" : ""}">
-      <div class="aip-wd-h"><b>${x.d === today() ? "今天" : x.d.slice(5).replace("-", "/")}</b> <span class="muted">周${"日一二三四五六"[new Date(x.d).getDay()]}${x.mins ? ` · ${x.mins} 分钟` : ""}</span></div>
-      <div class="aip-wd-f">${esc(x.focus)}</div><ul>${x.items.map((it) => `<li>${esc(it)}</li>`).join("")}</ul></div>`).join("")}</div>`
-      : `<div class="empty small">${canGen ? `还没有本周规划。${mp ? "会按总规划当前阶段排接下来 7 天。" : "建议先做「总规划」。"}` : "还没有本周规划（在电脑上生成）。"}</div>`;
-  } else {
-    body = mp ? `<div class="aip-say small">${esc(mp.say)}</div><div class="aip-phases">${mp.phases.map((x) => { const now = x.from <= today() && today() <= x.to;
-      return `<div class="aip-ph ${now ? "on" : x.to < today() ? "past" : ""}"><div class="aip-ph-d small">${x.from.slice(2).replaceAll("-", "/")} 〜 ${x.to.slice(2).replaceAll("-", "/")}${now ? ` <b>← 现在</b>` : ""}</div>
-        <div><b>${esc(x.title)}</b></div><div class="small">${esc(x.goal)}</div><div class="small muted">${esc(x.daily || "")}</div></div>`; }).join("")}</div>
-      ${mp.habits?.length ? `<div class="small" style="margin-top:10px"><b>每天的习惯</b><ul style="margin:4px 0 0">${mp.habits.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>` : ""}
-      <p class="small muted" style="margin:8px 0 0">${new Date(mp.t).toLocaleDateString("sv-SE")} 做的。进度变化大了可以重新规划。</p>`
-      : `<div class="empty small">${canGen ? "还没有总规划。AI 会看四个科目（含还没导入的）、你现在的进度和速度，排出从今天到考试的阶段安排。可以先说说你的情况，例如：平日每天能学 1.5 小时、周末 4 小时；想 3 月前学完権利関係……" : "还没有总规划（在电脑上生成）。"}</div>`;
-  }
-  const cur0 = { day: dp, week: wp, master: mp }[aipTab];
-  const label = { day: dp ? "按现在的进度重新调整" : "规划今天", week: wp ? "重新规划本周" : "规划本周", master: mp ? "重新做总规划" : "做总规划" }[aipTab];
-  const ph = { day: "今天的情况：例如 只有 40 分钟 / 有点累想轻松点 / 想把代理彻底弄懂…（不写也行）", week: "这周的情况：例如 周三加班学不了、周末能学 5 小时…（不写也行）", master: "你的情况：每天能学多久、哪些科目想先学、有没有特别的安排…（不写也行）" }[aipTab];
-  return `<div class="card aip"><div class="row aip-head"><h2 style="margin:0">学习规划</h2>${tabs}<span class="spacer"></span>${dp && aipTab === "day" ? `<span class="small muted">学新课、复习、闪卡会按学习记录自动打勾</span>` : ""}</div>
+  const P0 = { day: dayPlan(), week: weekPlan(), month: monthPlan(), master: A.master };
+  const dp = P0.day, nDone = dp ? dp.tasks.filter(taskDone).length : 0;
+  const tabs = `<div class="seg aip-tabs">${AIP_TABS.map(([k, v]) => `<button data-aipt="${k}" class="${aipTab === k ? "on" : ""}">${v}${k === "day" && dp ? ` ${nDone}/${dp.tasks.length}` : ""}${!P0[k] ? ` <span class="muted">·未做</span>` : ""}</button>`).join("")}</div>`;
+  const empty = {
+    day: canGen ? `今天还没规划。${A.master ? "" : "建议先做「总规划」，之后每天、每周、每月都会照着它排。"}` : "今天还没规划。到电脑上打开首页就会生成。",
+    week: canGen ? "还没有本周规划。" : "还没有本周规划（在电脑上生成）。",
+    month: canGen ? "还没有本月规划。" : "还没有本月规划（在电脑上生成）。",
+    master: canGen ? "还没有总规划。AI 会看四个科目（含还没导入的）、你现在的进度和速度，排出到考试的阶段时间轴。可以先在下面说说你的情况，例如：平日每天 1.5 小时、周末 4 小时。" : "还没有总规划（在电脑上生成）。",
+  }[aipTab];
+  const pm = A.pendingMaster;
+  const body = aipBusy ? `<div class="empty small">AI 正在读你的学习记录和课程清单，${aipBusy}…</div>`
+    : aipTab === "master" && pm ? masterView(pm.plan, true)
+    : P0[aipTab] ? { day: dayView, week: weekView, month: monthView, master: masterView }[aipTab](P0[aipTab]) : `<div class="empty small">${empty}</div>`;
+  const drift = driftInfo();
+  const anyPlan = A.master || P0.month || P0.week || dp;
+  return `<div class="card aip"><div class="row aip-head"><h2 style="margin:0">学习规划</h2>${tabs}</div>
+    ${pm ? `<div class="aip-banner"><span>📝 AI 建议改总规划：${esc(pm.note)}</span><span class="spacer"></span>${aipTab !== "master" ? `<button class="btn sm" data-aipt="master">看看</button>` : ""}<button class="btn sm primary" id="pmYes">采用</button><button class="btn sm" id="pmNo">不改</button></div>` : ""}
+    ${drift ? `<div class="aip-banner ${drift.kind}"><span>${drift.kind === "behind" ? "📉" : "🚀"} ${esc(drift.text)}</span><span class="spacer"></span>${canGen ? `<button class="btn sm" id="driftGo" data-ask="${esc(drift.ask)}">让 AI 调整</button>` : ""}</div>` : ""}
     <div id="aipBody">${body}</div>
-    ${canGen ? `<div class="aip-in"><textarea id="aipWish" rows="1" placeholder="${ph}">${esc(cur0?.wish || "")}</textarea><button class="btn ${cur0 ? "" : "primary"}" id="aipGo">${label}</button></div>` : ""}</div>`;
+    ${canGen ? `<div class="aip-in"><textarea id="aipWish" rows="1" placeholder="${anyPlan ? "有新情况？跟 AI 说，例如：下周三到周五出差 / 免許那块太难想多花两天 / 这个月每天只有 40 分钟…" : "说说你的情况：每天能学多久、想先学哪科…（不写也行）"}"></textarea>
+      <div class="aip-btns">${anyPlan ? `<button class="btn primary" id="aipAdj" ${aipBusy ? "disabled" : ""} title="AI 判断影响到哪几层（今天 / 本周 / 本月 / 总规划），只改需要改的">调整规划</button>` : ""}
+      <button class="btn ${anyPlan ? "" : "primary"}" id="aipGo" ${aipBusy ? "disabled" : ""}>${P0[aipTab] ? "重做" : "生成"}${AIP_NAME[aipTab]}</button></div></div>` : ""}
+    ${A.changes?.length ? `<details class="aip-log small"><summary class="muted">调整记录（${A.changes.length}）</summary>${A.changes.slice().reverse().map((c) => `<div><span class="muted">${md3(c.d)}</span> ${esc(c.note)}${c.levels?.length ? ` <span class="muted">· 改了${c.levels.map((l) => AIP_NAME[l]).join("、")}</span>` : ""}</div>`).join("")}</details>` : ""}
+  </div>`;
+}
+const BUSY = { master: "排到考试的总规划（要半分钟左右）", month: "排本月", week: "排本周", day: "排今天", adjust: "判断这个情况要改哪几层" };
+async function askPlan(scope, wish) {
+  const context = await planContext();
+  const res = await fetch(`${ENV.aiBase}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "plan", scope, context, wish }) });
+  const text = await res.text();
+  if (text.includes("⚠️") && !text.includes("{")) throw new Error(text.slice(text.indexOf("⚠️")));
+  try { return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch { throw new Error(text.includes("⚠️") ? text.slice(text.indexOf("⚠️")) : "AI 返回的格式不对，再试一次"); }
+}
+function putLevel(k, j, wish) {
+  const A = aiPlan(), t = Date.now(), v = { ...NORM[k](j), wish, t };
+  if (k === "day") { // 重新调整时，已完成的任务保留在前面
+    const kept = dayPlan()?.tasks.filter(taskDone).map((x) => ({ ...x, done: true })) || [];
+    v.tasks = [...kept, ...v.tasks.filter((x) => !kept.some((y) => y.text === x.text))];
+  }
+  A[k] = v;
 }
 async function runAiPlan(scope, wish = "") {
-  const btn = $("#aipGo"), body = $("#aipBody");
-  if (btn) { btn.disabled = true; btn.textContent = "规划中…"; }
-  if (body) body.innerHTML = `<div class="empty small">AI 正在读你的学习记录和课程清单${scope === "master" ? "，排到考试的总规划（要半分钟左右）" : ""}…</div>`;
-  let text = "";
+  aipBusy = BUSY[scope]; aipTab = scope === "adjust" ? aipTab : scope; rerenderPlan();
+  let err = "";
   try {
-    const context = await planContext();
-    const res = await fetch(`${ENV.aiBase}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "plan", scope, context, wish }) });
-    text = await res.text();
-    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), str = (x) => String(x ?? "");
-    const A = aiPlan(), t = Date.now();
-    if (scope === "master") {
-      const phases = (j.phases || []).filter((x) => x?.title && /^\d{4}-\d\d-\d\d$/.test(x.from) && /^\d{4}-\d\d-\d\d$/.test(x.to)).map((x) => ({ from: x.from, to: x.to, title: str(x.title), goal: str(x.goal), daily: str(x.daily) }));
-      if (!phases.length) throw new Error("没有排出阶段");
-      A.master = { say: str(j.say), phases, habits: (j.habits || []).map(str), wish, t };
-    } else if (scope === "week") {
-      const days = (j.days || []).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x?.d)).map((x) => ({ d: x.d, focus: str(x.focus), mins: Number(x.mins) || 0, items: (x.items || []).map(str) }));
-      if (!days.length) throw new Error("没有排出每天的安排");
-      A.week = { from: today(), say: str(j.say), days, wish, t };
+    const j = await askPlan(scope, wish), A = aiPlan();
+    if (scope === "adjust") {
+      const levels = ["day", "week", "month", "master"].filter((k) => j[k] && typeof j[k] === "object");
+      if (!levels.length) throw new Error("AI 觉得不需要改规划：" + str(j.note));
+      for (const k of levels.filter((k) => k !== "master")) putLevel(k, j[k], wish);
+      if (levels.includes("master")) A.pendingMaster = { plan: { ...NORM.master(j.master), wish, t: Date.now() }, note: str(j.note), t: Date.now() };
+      (A.changes ||= []).push({ t: Date.now(), d: today(), text: wish, note: str(j.note) || "调整规划", levels });
+      aipTab = levels.find((k) => k !== "master") || "master";
     } else {
-      const tasks = (j.tasks || []).filter((x) => x?.text).map((x) => ({ text: str(x.text), point: POINT_BY_ID[x.point] ? x.point : "", kind: AI_KIND[x.kind] ? x.kind : "other", mins: Number(x.mins) || 0, done: false }));
-      if (!tasks.length) throw new Error("没有排出任务");
-      // 重新调整时，已完成的任务保留在前面
-      const kept = dayPlan()?.tasks.filter(taskDone).map((x) => ({ ...x, done: true })) || [];
-      A.day = { d: today(), say: str(j.say), tasks: [...kept, ...tasks.filter((x) => !kept.some((k) => k.text === x.text))], wish, t };
+      putLevel(scope, j, wish);
+      if (scope === "master") delete A.pendingMaster;
     }
-    aipTab = scope; save();
-  } catch (e) {
-    aipTab = scope;
-    if (location.hash.replace(/^#\/?/, "") === "") { viewHome(); $("#aipBody").insertAdjacentHTML("afterbegin", `<div class="empty small bad">规划失败：${esc(text.includes("⚠️") ? text.slice(text.indexOf("⚠️")) : e.message)}</div>`); }
-    return;
+    save();
+  } catch (e) { err = e.message; }
+  aipBusy = "";
+  if (location.hash.replace(/^#\/?/, "") === "") viewHome(); // 顶部的今日任务圆环也要跟着变
+  if (err && $("#aipBody")) $("#aipBody").insertAdjacentHTML("afterbegin", `<div class="empty small bad">规划失败：${esc(err)}</div>`);
+  return !err;
+}
+function rerenderPlan() { const w = $("#aipWrap"); if (w) w.innerHTML = aiPlanHtml(); }
+function bindPlan() {
+  const wrap = $("#aipWrap");
+  wrap.onclick = (e) => {
+    const tb = e.target.closest("[data-aipt]"); if (tb) { aipTab = tb.dataset.aipt; aipPhase = null; return rerenderPlan(); }
+    const ph = e.target.closest("[data-phase]"); if (ph) { aipPhase = +ph.dataset.phase; return rerenderPlan(); }
+    const ck = e.target.closest("[data-aip]"); if (ck && !ck.disabled) { const t = dayPlan().tasks[ck.dataset.aip]; t.done = !t.done; aiPlan().day.t = Date.now(); save(); return viewHome(); }
+    if (aipBusy) return;
+    const wish = () => $("#aipWish")?.value.trim() || "";
+    if (e.target.closest("#aipGo")) return runAiPlan(aipTab, wish());
+    if (e.target.closest("#aipAdj")) { if (!wish()) { $("#aipWish").focus(); $("#aipWish").placeholder = "先说说是什么新情况，例如：下周三到周五出差…"; return; } return runAiPlan("adjust", wish()); }
+    const dg = e.target.closest("#driftGo"); if (dg) return runAiPlan("adjust", dg.dataset.ask + (wish() ? "\n" + wish() : ""));
+    const A = aiPlan();
+    if (e.target.closest("#pmYes")) { A.master = A.pendingMaster.plan; A.master.t = Date.now(); delete A.pendingMaster; save(); return rerenderPlan(); }
+    if (e.target.closest("#pmNo")) { delete A.pendingMaster; (A.changes ||= []).push({ t: Date.now(), d: today(), text: "", note: "没有采用总规划的修改建议", levels: [] }); save(); return rerenderPlan(); }
+  };
+}
+// 电脑上：有总规划后，每天第一次打开首页自动补齐缺的层（本月 → 本周 → 今天），每天只自动一次
+async function autoPlan() {
+  for (const k of ["month", "week", "day"]) {
+    if ({ month: monthPlan, week: weekPlan, day: dayPlan }[k]()) continue;
+    if (!(await runAiPlan(k)) || location.hash.replace(/^#\/?/, "") !== "") return;
   }
-  if (location.hash.replace(/^#\/?/, "") === "") viewHome();
 }
 let aipAutoTried = "";
 function viewHome() {
@@ -329,14 +463,8 @@ function viewHome() {
         <div class="small sb-sub">学过 ${x.d + x.m}（已掌握 ${x.m}）· 学习中 ${x.l} · 共 ${x.total} 节</div>`
       : `<div class="sb-empty">教材待导入</div><div class="small sb-sub">${esc(b.qNo)}</div>`}</a>`; }).join("")}</div>
   ${stRules()}`;
-  const wrap = $("#aipWrap");
-  wrap.onclick = (e) => {
-    const tb = e.target.closest("[data-aipt]"); if (tb) { aipTab = tb.dataset.aipt; wrap.innerHTML = aiPlanHtml(); return; }
-    const ck = e.target.closest("[data-aip]"); if (ck && !ck.disabled) { const t = dayPlan().tasks[ck.dataset.aip]; t.done = !t.done; aiPlan().day.t = Date.now(); save(); viewHome(); return; }
-    if (e.target.closest("#aipGo")) runAiPlan(aipTab, $("#aipWish").value.trim());
-  };
-  // 电脑上：已经有总规划、今天还没规划 → 打开首页自动排今天（每天只自动一次，失败了就等手动点）
-  if (ENV.aiMode === "local" && aiPlan().master && !dp && aipAutoTried !== today()) { aipAutoTried = today(); aipTab = "day"; wrap.innerHTML = aiPlanHtml(); runAiPlan("day"); }
+  bindPlan();
+  if (ENV.aiMode === "local" && aiPlan().master && !aipBusy && aipAutoTried !== today()) { aipAutoTried = today(); autoPlan(); }
 }
 // 四档状态：进度条、图例、判定规则（首页、目录、统计共用）
 const stBar = (x) => `<div class="sb-bar st4"><i class="m" style="width:${(x.m / x.total) * 100}%"></i><i class="d" style="width:${(x.d / x.total) * 100}%"></i><i class="l" style="width:${(x.l / x.total) * 100}%"></i></div>`;
@@ -1621,7 +1749,6 @@ function viewStats() {
   const first = dayKeys[0];
   let streak = 0; for (let i = S.days[today()] ? 0 : 1; S.days[addDays(-i)]; i++) streak++;
   // 每天的学习分钟（S.daylog 记的听 / 看 / 读）；有记录之前的日子只知道「学过」
-  const minsAt = (d) => Math.round(Object.values(S.daylog?.[d] || {}).reduce((n, x) => n + (x.a || 0) + (x.v || 0) + (x.r || 0), 0) / 60);
   const total = Object.keys(S.daylog || {}).reduce((n, d) => n + minsAt(d), 0);
   const days = Array.from({ length: 30 }, (_, i) => { const d = addDays(i - 29); return { d, n: minsAt(d) }; });
   const dMax = Math.max(1, ...days.map((x) => x.n));
