@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2a8f8a64a5";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=9ace3d271e";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=2a8f8a64a5";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=2a8f8a64a5";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=2a8f8a64a5";
-import { mountLecture } from "./lecture.js?v=2a8f8a64a5";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=2a8f8a64a5";
-import { loadData } from "./store.js?v=2a8f8a64a5";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=2a8f8a64a5";
-import { streamClaude, testKey } from "./claudeapi.js?v=2a8f8a64a5";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=2a8f8a64a5";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=9ace3d271e";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=9ace3d271e";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=9ace3d271e";
+import { mountLecture } from "./lecture.js?v=9ace3d271e";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=9ace3d271e";
+import { loadData } from "./store.js?v=9ace3d271e";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=9ace3d271e";
+import { streamClaude, testKey } from "./claudeapi.js?v=9ace3d271e";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=9ace3d271e";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -346,7 +346,7 @@ async function viewPoint(id, opts = {}) {
   <div class="study">
     <section class="card study-l">
       <div class="study-h"><div class="seg" id="leftSeg"><button data-left="audio">原文朗读</button><button data-left="lec">讲解视频</button></div>
-        <span class="small muted" id="leftHint"></span></div>
+        <span class="small muted" id="leftHint"></span><div class="left-tools" id="leftTools" hidden></div></div>
       <div id="tab-audio" class="study-audio"><div class="empty">加载中…</div></div>
       <div id="tab-lec" class="study-audio" hidden></div>
     </section>
@@ -434,7 +434,8 @@ async function viewPoint(id, opts = {}) {
     document.querySelectorAll("#leftSeg [data-left]").forEach((x) => x.classList.toggle("on", x.dataset.left === m));
     $("#tab-audio").hidden = m !== "audio"; $("#tab-lec").hidden = m !== "lec";
     $("#leftHint").textContent = LEFT_HINT[m];
-    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote,
+    $("#leftHint").hidden = m === "lec"; $("#leftTools").hidden = m !== "lec";
+    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"),
       getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
       onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
     else cur.lec?.pause();

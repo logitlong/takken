@@ -895,11 +895,12 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .lec-cap { display: none; }
 @media (min-width: 961px) {
   .study[data-lay="listen"] #tab-lec:not([hidden]) {
-    display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); column-gap: 20px;
-    grid-template-rows: repeat(7, auto) minmax(0, 1fr); align-content: start;
+    display: grid; grid-template-columns: minmax(0, var(--lv, 1.55fr)) 16px minmax(260px, var(--lt, 1fr)); column-gap: 4px;
+    grid-template-rows: repeat(5, auto) minmax(0, 1fr); align-content: start;
   }
   .study[data-lay="listen"] #tab-lec > * { grid-column: 1; }
-  .study[data-lay="listen"] #tab-lec > .transcript { grid-column: 2; grid-row: 1 / -1; margin-top: 0; padding-top: 0; border-top: 0; border-left: 1px solid var(--line); padding-left: 8px; }
+  .study[data-lay="listen"] #tab-lec > .lec-vsplit { display: block; grid-column: 2; grid-row: 1 / -1; }
+  .study[data-lay="listen"] #tab-lec > .transcript { grid-column: 3; grid-row: 1 / -1; margin-top: 0; padding-top: 0; border-top: 0; }
   .study[data-lay="listen"] .lec-grip { display: none; }
   .study[data-lay="listen"] .lec-video { width: 100%; max-height: 62cqh; aspect-ratio: 16 / 9; }
   .study[data-lay="listen"] .lec-cap { display: block; min-height: 3.4em; margin: 10px 0; padding: 12px 16px; border-radius: 10px; background: var(--sunk); font-size: 19px; line-height: 1.9; }
@@ -907,3 +908,24 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
   .study[data-lay="listen"] .lec-cap .gl { font-size: 15px; margin-top: 4px; }
   .study[data-lay="listen"] .lec-cap ruby rt { font-size: 11px; color: var(--muted); }
 }
+
+/* 讲解视频的控制条放在左栏标题那一行（lecture.js 移进 #leftTools） */
+.study-h { align-items: center; }
+.left-tools { margin-left: auto; min-width: 0; }
+.left-tools[hidden] { display: none; }
+.left-tools .lec-bar { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.left-tools .gl-mode, .left-tools .gl-furi { margin-right: 0; }
+.left-tools .note-here { font-variant-numeric: tabular-nums; }
+.lec-more { position: relative; }
+.lec-more > summary { list-style: none; cursor: pointer; padding-left: 10px; padding-right: 10px; }
+.lec-more > summary::-webkit-details-marker { display: none; }
+.lec-more[open] > summary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.lec-more-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); white-space: nowrap; }
+.lec-more-pop label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+/* 「听懂」方式里视频和字幕之间的竖条 */
+.lec-vsplit { display: none; cursor: col-resize; touch-action: none; position: relative; }
+.lec-vsplit::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 1px; background: var(--line); }
+.lec-vsplit::after { content: ""; position: absolute; top: 40%; left: 6px; width: 4px; height: 44px; border-radius: 2px; background: var(--line-2); }
+.lec-vsplit:hover::after, .dragging .lec-vsplit::after { background: var(--accent); }
+.dragging { user-select: none; }
