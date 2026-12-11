@@ -2,10 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=08b3682d48";
-import { loadData } from "./store.js?v=08b3682d48";
-import { fitBar } from "./toolbar.js?v=08b3682d48";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=08b3682d48";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=763d5e2b06";
+import { loadData } from "./store.js?v=763d5e2b06";
+import { fitBar } from "./toolbar.js?v=763d5e2b06";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=763d5e2b06";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -96,7 +96,7 @@ export async function mountLecture(box, id, ctx) {
     <div class="transcript" id="ltr"></div>`;
 
 
-  let ready = false, pending = null, armed = true, last = -1, idx = [];
+  let ready = false, pending = null, armed = true, last = -1, idx = [], heard = null;
   // 控制条放到左栏标题那一行（ctx.toolSlot），不占视频和字幕之间的位置
   const slot = ctx.toolSlot;
   if (slot) { slot.replaceChildren(box.querySelector(".lec-bar")); fitBar(slot.firstChild); }
@@ -113,6 +113,7 @@ export async function mountLecture(box, id, ctx) {
     el.innerHTML = `${fmt(r.start)}〜${fmt(r.end)}${mine ? `<span class="lec-mine" title="已手动调整">✎</span>` : ""}`;
     q("#lecEditBtn").title = `点这里调整范围（自动对齐不准时用）。本节讲解在视频里的范围：${fmt(r.start)}〜${fmt(r.end)}（${Math.max(1, Math.round((r.end - r.start) / 60))} 分钟）${mine ? "，已手动调整" : ""}`;
     q("#ltr").innerHTML = (idx.map(lineHtml).join("") || `<div class="empty small">这段时间里没有字幕。</div>`) + footHtml;
+    heard = ctx.track?.(idx.length) || null; // 播放记录（progress.js），句号用本节里的第几句
     last = -1;
     ctl.mark(ctx.noted());
     putGloss();
@@ -218,6 +219,7 @@ export async function mountLecture(box, id, ctx) {
       player.pauseVideo(); armed = false; q("#lecEnd").hidden = false;
     }
     const i = idx.find((k) => t >= L.segments[k].t && t < segEnd(k)) ?? -1;
+    if (heard && !draft) { const k = idx.indexOf(i); heard.tick(t, k, i >= 0 ? L.segments[i].t : t, i >= 0 ? segEnd(i) : t, ctl.playing(), player.getPlaybackRate?.() || 1); }
     if (i === last) return;
     last = i;
     const tr = q("#ltr");

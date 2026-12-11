@@ -1,7 +1,7 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=08b3682d48";
-import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=08b3682d48";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=763d5e2b06";
+import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=763d5e2b06";
 // 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
 const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
 const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
@@ -80,7 +80,9 @@ function record(key, ok, pts) {
   log().push([key, ok ? 1 : 0, Math.floor(Date.now() / 1000)]);
   C.touchDay();
   // 做错 → 已掌握的相关ポイント明天回炉复习
-  if (!ok) for (const id of pts || []) { const p = C.S().points[id]; if (p?.status === "mastered") p.review = { step: 0, due: C.addDays(1) }; }
+  // 做错 → 学过 / 已掌握的相关ポイント明天回炉复习（连续「记得」次数清零）
+  if (!ok) for (const id of pts || []) { const p = C.S().points[id]; if (p?.status === "mastered" || p?.status === "learned") p.review = { ...(p.review || {}), step: 0, due: C.addDays(1), ok: 0 }; }
+  C.onAnswer?.(pts || [], ok);
 }
 const pct = (ok, n) => (n ? Math.round((ok / n) * 100) + "%" : "—");
 function statFor(keys, T = tally()) { let ok = 0, n = 0, done = 0; for (const k of keys) { const a = T.get(k); if (a) { ok += a.ok; n += a.n; done++; } } return { ok, n, done }; }
@@ -309,7 +311,7 @@ export async function viewBook(bookId) {
     ${hot.map((x) => { const p = POINT_BY_ID[x.id], h = heat(x, nExams);
       return `<div class="hrow kk-row"><span class="freq hot" title="${h.tip}">${h.label}</span><a class="hl" href="#/p/${x.id}">${esc(p.courseTitle)} › <b>${esc(p.title)}</b></a>
         <span class="small muted" style="flex:1">${x.q} 题 · ${x.st} 肢${x.n ? ` · 我的正确率 ${pct(x.ok, x.n)}` : ""}</span>
-        <span class="small">${{ mastered: "已掌握", learning: "学习中" }[C.S().points[x.id]?.status] || "未学"}</span>
+        <span class="small">${{ mastered: "已掌握", learned: "学过", learning: "学习中" }[C.S().points[x.id]?.status] || "未学"}</span>
         <button class="btn sm" data-ptox="${x.id}">练 ○×</button></div>`; }).join("")}
   </div>
   <div class="card">

@@ -937,3 +937,56 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .lec-vsplit:hover::after, .dragging .lec-vsplit::after { background: var(--accent); }
 .dragging { user-select: none; }
 .study > * { min-width: 0; } /* 网格里的卡片不要被一行不换行的工具条撑宽 */
+/* ===== 四档状态：未学 / 学习中 / 学过 / 已掌握 ===== */
+.st.learned { background: color-mix(in srgb, var(--bk, var(--good)) 45%, transparent); border-color: var(--bk, var(--good)); }
+.seg button.on.learned { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.seg button.auto { opacity: .55; }
+.seg-d { background: color-mix(in srgb, var(--bk, var(--good)) 45%, transparent); }
+.sb-bar.st4 i.m { background: var(--bk); }
+.sb-bar.st4 i.d { background: color-mix(in srgb, var(--bk) 55%, transparent); }
+.sb-bar.st4 i.l { background: color-mix(in srgb, var(--warn) 70%, transparent); }
+.st-legend { display: flex; gap: 14px; margin: -4px 0 10px; color: var(--muted); }
+.st-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.st-legend .st { display: inline-block; }
+.st-rules summary { cursor: pointer; }
+.st-rules ul { margin: 8px 0 0; padding-left: 1.2em; line-height: 1.8; }
+/* 讲义页顶部：① 听懂 ② 讲义 两步 */
+.step-box { display: inline-flex; gap: 6px; }
+.step { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; cursor: help; font-variant-numeric: tabular-nums; }
+.step.ok { border-color: var(--good); color: var(--good); background: var(--good-soft); font-weight: 600; }
+/* 首页 */
+.home-2 { align-items: start; }
+.home-2 > .card { margin-bottom: 0; }
+.home-2 + .sec-h { margin-top: 22px; }
+/* 每日记录 */
+.day-sum { margin-bottom: 8px; color: var(--ink-2); }
+.day-rows { display: flex; flex-direction: column; gap: 8px; }
+.day-row { padding: 8px 10px; border-radius: 8px; background: var(--sunk); }
+.day-pt { display: block; color: var(--ink); font-weight: 600; }
+.day-bits { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: var(--ink-2); }
+.day-bits .ev { padding: 0 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+.day-bits .ev.ok { border-color: var(--good); color: var(--good); }
+.day-bits .ev.ok2 { background: var(--good-soft); border-color: var(--good); color: var(--good); font-weight: 600; }
+.day-bits .ev.ok3 { background: var(--good); border-color: var(--good); color: #fff; font-weight: 600; }
+.day-bits .ev.warn { border-color: var(--warn); color: var(--warn); }
+.day-bits .ev.bad { border-color: var(--bad); color: var(--bad); }
+/* 学习日历 */
+.cal-2 { align-items: start; }
+.cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; }
+.cal-d { aspect-ratio: 1; border: 0; border-radius: 3px; padding: 0; cursor: pointer; background: var(--sunk); outline: 1px solid var(--line); outline-offset: -1px; }
+.cal-d:disabled { visibility: hidden; }
+.cal-d.lv1 { background: color-mix(in srgb, var(--good) 25%, var(--sunk)); outline: 0; }
+.cal-d.lv2 { background: color-mix(in srgb, var(--good) 50%, var(--sunk)); outline: 0; }
+.cal-d.lv3 { background: color-mix(in srgb, var(--good) 75%, var(--sunk)); outline: 0; }
+.cal-d.lv4 { background: var(--good); outline: 0; }
+.cal-d.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cal-x { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.cal-x .legend { display: inline-flex; align-items: center; gap: 3px; }
+.cal-x .legend .cal-d { display: inline-block; width: 11px; cursor: default; }
+/* AI 学习规划 */
+.aip-in { display: flex; gap: 10px; align-items: stretch; margin-top: 10px; }
+.aip-in textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); }
+.aip-in .btn { flex: none; align-self: flex-end; }
+.aip-say { margin: 10px 0 4px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); line-height: 1.7; }
+.aip-ck { padding: 0; cursor: pointer; background: none; }
+@media (max-width: 960px) { .aip-in { flex-direction: column; } .aip-in .btn { align-self: stretch; } }

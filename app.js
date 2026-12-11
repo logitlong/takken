@@ -1,19 +1,19 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=08b3682d48";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=763d5e2b06";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=08b3682d48";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=08b3682d48";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=08b3682d48";
-import { mountLecture } from "./lecture.js?v=08b3682d48";
-import { fitBar } from "./toolbar.js?v=08b3682d48";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=08b3682d48";
-import { loadData } from "./store.js?v=08b3682d48";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=08b3682d48";
-import { streamClaude, testKey } from "./claudeapi.js?v=08b3682d48";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=08b3682d48";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=763d5e2b06";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=763d5e2b06";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=763d5e2b06";
+import { mountLecture } from "./lecture.js?v=763d5e2b06";
+import { fitBar } from "./toolbar.js?v=763d5e2b06";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=763d5e2b06";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=763d5e2b06";
+import { loadData } from "./store.js?v=763d5e2b06";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=763d5e2b06";
+import { streamClaude, testKey } from "./claudeapi.js?v=763d5e2b06";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=763d5e2b06";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
-const INTV = [1, 3, 7, 14, 30, 60]; // 复习间隔（天）
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -61,7 +61,7 @@ function touchDay() { S.days[today()] = (S.days[today()] || 0) + 1; }
 
 // 题目页「问 AI 老师」：在做题页右边侧栏里直接问，不跳页（见下方「做题页侧栏」）
 const askAI = (pts, text) => { openSide(pts, "chat"); sideSend(text); };
-initKK({ S: () => S, save, touchDay: () => touchDay(), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), addDays: (n) => addDays(n), today: () => today(),
+initKK({ S: () => S, save, touchDay: () => touchDay(), onAnswer: (ids, ok) => ids.forEach((id) => addQuiz(id, ok)), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), addDays: (n) => addDays(n), today: () => today(),
   lawHtml, linkLaws, ai: () => ENV.ai, askAI, mountSide: (el, pts) => mountSide(el, pts), openSide: (pts, tab) => openSide(pts, tab) });
 initLearn({ S: () => S, save, touchDay: () => touchDay(), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x) });
 initExtras({ S: () => S, $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), today: () => today(), addDays: (n) => addDays(n), startQ });
@@ -77,21 +77,8 @@ const setImpF = (f) => { try { localStorage.setItem("takken.impf", f); } catch {
 const dueList = () => POINTS.filter((pt) => { const r = S.points[pt.id]?.review; return r && r.due <= today(); });
 const openStuck = () => S.stuck.filter((s) => !s.done);
 
-function setStatus(id, st) {
-  const p = P(id);
-  p.status = st;
-  if (st === "mastered" && !p.review) p.review = { step: 0, due: addDays(INTV[0]) };
-  if (st === "new") p.review = null;
-  touchDay(); save();
-}
-function rate(id, how) {
-  const p = P(id);
-  const step = p.review?.step ?? 0;
-  if (how === "good") { const s = Math.min(step + 1, INTV.length - 1); p.review = { step: s, due: addDays(INTV[s]) }; p.status = "mastered"; }
-  if (how === "vague") p.review = { step, due: addDays(Math.max(1, Math.round(INTV[step] / 2))) };
-  if (how === "forgot") { p.review = { step: 0, due: addDays(1) }; p.status = "learning"; }
-  touchDay(); save();
-}
+// 状态判定、复习打分、播放 / 阅读记录：见 progress.js
+initProgress({ S: () => S, P: (id) => P(id), today: () => today(), addDays: (n) => addDays(n), save: () => save(), touchDay: () => touchDay() });
 
 // ---------------- 导航 ----------------
 function renderNav() {
@@ -134,37 +121,129 @@ function renderTabbar(r, due, stuck) {
 const planOf = () => (S.plan ||= { by: "2027-02-28", ox: 20 });
 function bookStat(b) {
   const pts = POINTS.filter((p) => p.book === b.id);
-  return { pts, total: pts.length, m: pts.filter((p) => statusOf(p.id) === "mastered").length, l: pts.filter((p) => statusOf(p.id) === "learning").length };
+  const n = (st) => pts.filter((p) => statusOf(p.id) === st).length;
+  return { pts, total: pts.length, m: n("mastered"), d: n("learned"), l: n("learning") };
 }
 function todayTasks() {
   const plan = planOf();
-  const fresh = POINTS.filter((p) => statusOf(p.id) === "new");
-  const startedToday = POINTS.filter((p) => S.points[p.id]?.started === today()).length;
+  // 新课按「学过」算：①听懂 ②讲义 两步都完成（不是点开就算）
+  const fresh = POINTS.filter((p) => !isStudied(statusOf(p.id)));
+  const startedToday = POINTS.filter((p) => S.points[p.id]?.learnedOn === today()).length;
   const daysLeft = Math.max(1, daysBetween(today(), plan.by) + 1);
   const newPerDay = fresh.length + startedToday ? Math.ceil((fresh.length + startedToday) / daysLeft) : 0;
   const kt = kkToday(), due = dueList().length, wrong = dueWrongKeys().length, wrongAll = wrongKeys().length;
   const lm = lastMock(), mockAgo = lm ? Math.floor((Date.now() / 1000 - lm.t) / 86400) : null;
   const tasks = [];
-  if (newPerDay) tasks.push({ done: startedToday >= newPerDay, text: `学新课 <b>${Math.min(startedToday, newPerDay)} / ${newPerDay}</b> 节`, sub: `还剩 ${fresh.length} 节未学，${plan.by} 前学完`, href: fresh[0] ? `#/p/${fresh[0].id}` : "#/toc", btn: "去学" });
+  if (newPerDay) tasks.push({ done: startedToday >= newPerDay, text: `学新课 <b>${Math.min(startedToday, newPerDay)} / ${newPerDay}</b> 节`, sub: `还剩 ${fresh.length} 节没学完，${plan.by} 前学完（①听懂 ②讲义 都完成才算）`, href: fresh[0] ? `#/p/${fresh[0].id}` : "#/toc", btn: "去学" });
   tasks.push({ done: !due, text: due ? `复习 <b>${due}</b> 节` : "复习：今天没有要复习的", href: "#/review", btn: "去复习" });
   tasks.push({ done: kt.ox >= plan.ox, text: `一問一答 ○× <b>${Math.min(kt.ox, plan.ox)} / ${plan.ox}</b> 肢`, sub: kt.q ? `另外做了四选一 ${kt.q} 题` : "", href: "#/kk", btn: "去做题" });
   tasks.push({ done: !wrong, text: wrong ? `错题今天到期 <b>${wrong}</b> 个` : "错题：今天没有到期的", sub: wrongAll ? `错题本共 ${wrongAll} 个，按 1→3→7 天间隔复习` : "", href: "#/kk/wrong", btn: "去重做" });
   tasks.push({ done: mockAgo !== null && mockAgo < 7, text: "每周一次模考", sub: lm ? `上次 ${mockAgo === 0 ? "今天" : `${mockAgo} 天前`}：${esc(lm.title)} ${lm.score}/${lm.n}` : "还没做过模考", href: "#/kk", btn: "去模考" });
   return tasks;
 }
+// ---------------- 每日学习记录 ----------------
+// 数据：S.daylog（听朗读 / 看视频 / 读讲义的秒数和事件，progress.js 记）+ 闪卡 S.cardLog + 做题 S.kkLog + 模考 + 笔记
+const dateOf = (sec) => new Date(sec * 1000).toLocaleDateString("sv-SE");
+const EV = { start: ["开始学", ""], s1: ["① 听懂完成", "ok"], s2: ["② 讲义读完", "ok"], learned: ["✓ 学过", "ok2"], mastered: ["★ 已掌握", "ok3"],
+  "rv:good": ["复习·记得", ""], "rv:vague": ["复习·模糊", "warn"], "rv:forgot": ["复习·忘了", "bad"] };
+function dayData(d) {
+  const L = S.daylog?.[d] || {}, rows = new Map();
+  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, a: 0, v: 0, r: 0, ev: [], card: 0, cardOk: 0, notes: 0 }); return rows.get(id); };
+  for (const [id, x] of Object.entries(L)) { if (!POINT_BY_ID[id]) continue; const o = row(id); o.a = x.a || 0; o.v = x.v || 0; o.r = x.r || 0; o.ev = x.ev || []; }
+  for (const [id, , ok, t] of S.cardLog || []) if (POINT_BY_ID[id] && dateOf(t) === d) { const o = row(id); o.card++; o.cardOk += ok; }
+  for (const [id, p] of Object.entries(S.points)) {
+    if (!POINT_BY_ID[id]) continue;
+    const n = (p.tnotes || []).filter((x) => x.created === d).length; if (n) row(id).notes = n;
+    if (p.started === d && !L[id]) row(id).ev.push("start"); // 以前（没有播放记录时）的「开始学」
+  }
+  let q = 0, qOk = 0; for (const [, ok, t] of S.kkLog || []) if (dateOf(t) === d) { q++; qOk += ok; }
+  const mocks = (S.mocks || []).filter((m) => dateOf(m.t) === d);
+  const secs = [...rows.values()].reduce((n, o) => n + o.a + o.v + o.r, 0);
+  return { rows: [...rows.values()].sort((x, y) => POINTS.indexOf(POINT_BY_ID[x.id]) - POINTS.indexOf(POINT_BY_ID[y.id])), q, qOk, mocks, secs, any: rows.size || q || mocks.length };
+}
+const minsOf = (sec) => (sec >= 60 ? `${Math.round(sec / 60)} 分钟` : sec ? "不到 1 分钟" : "");
+function dayHtml(d) {
+  const x = dayData(d);
+  if (!x.any) return `<div class="empty small">${d === today() ? "今天还没有学习记录。听朗读 / 看讲解视频 / 读讲义都会自动记下来。" : "这一天没有学习记录。"}</div>`;
+  const m = (sec) => (sec ? `${Math.max(1, Math.round(sec / 60))} 分` : "");
+  const sum = [x.secs ? `学习 <b>${minsOf(x.secs)}</b>` : "", x.rows.length ? `<b>${x.rows.length}</b> 节` : "", x.q ? `做题 <b>${x.q}</b>（对 ${Math.round((x.qOk / x.q) * 100)}%）` : "",
+    ...x.mocks.map((mk) => `模考 ${esc(mk.title)} <b>${mk.score}/${mk.n}</b>`)].filter(Boolean).join(" · ");
+  return `<div class="day-sum small">${sum}</div><div class="day-rows">${x.rows.map((o) => { const pt = POINT_BY_ID[o.id];
+    const bits = [o.v ? `🎬 视频 ${m(o.v)}` : "", o.a ? `🎧 朗读 ${m(o.a)}` : "", o.r ? `📖 讲义 ${m(o.r)}` : "", o.card ? `🃏 闪卡 ${o.card} 张（记得 ${o.cardOk}）` : "", o.notes ? `✎ 笔记 ${o.notes} 条` : ""].filter(Boolean);
+    return `<div class="day-row"><a href="#/p/${o.id}" class="day-pt"><span class="small muted">${esc(BOOK_BY_ID[pt.book].title)} 第${pt.course}コース</span> ${ja(pt.title)}</a>
+      <div class="day-bits small">${bits.map((b) => `<span>${b}</span>`).join("")}${o.ev.map((e) => EV[e] ? `<span class="ev ${EV[e][1]}">${EV[e][0]}</span>` : "").join("")}</div></div>`; }).join("")}</div>`;
+}
+
+// ---------------- AI 学习规划（首页） ----------------
+// 生成只在电脑上（本机服务走 Claude 套餐）；生成好的任务存进学习记录 S.aiPlan，会同步，手机上也能看、能打勾
+const AI_KIND = { learn: "学新课", review: "复习", cards: "闪卡", quiz: "做题", wrong: "错题", other: "其他" };
+const aiPlanHref = (t) => t.point && POINT_BY_ID[t.point] ? `#/p/${t.point}${t.kind === "review" ? "/review" : ""}` : { review: "#/review", quiz: "#/kk", wrong: "#/kk/wrong" }[t.kind] || "";
+async function planContext() {
+  const [{ m: freq, nExams }, acc] = await Promise.all([pointInfo().catch(() => ({ m: new Map(), nExams: 0 })), courseAccuracy().catch(() => [])]);
+  const lines = [`今天：${today()}；考试：${EXAM_DATE}（还有 ${daysBetween(today(), EXAM_DATE)} 天）；计划：已导入的课在 ${planOf().by} 前学完，每天 ○× ${planOf().ox} 肢`];
+  lines.push(`\n【所有节】格式：id | 科目 コース › ポイント | 重要度 | 近${nExams}场出题场数 | 状态 | ①听懂进度 ②讲义 | 下次复习 | 闪卡+真题正确率`);
+  for (const pt of POINTS) {
+    const p = S.points[pt.id] || {}, f = freq.get(pt.id), a = accOf(p), r = p.review;
+    lines.push(`${pt.id} | ${BOOK_BY_ID[pt.book].title} 第${pt.course}コース ${pt.courseTitle} › ${pt.title} | ${impOf(pt) || "-"} | ${f ? f.nEx : 0} | ${ST_LABEL[p.status || "new"]} | ①${Math.round(Math.max(cover(p, "a"), cover(p, "v")) * 100)}% ②${step2(p) ? "✓" : "-"} | ${r ? r.due : "-"} | ${a.n ? `${a.ok}/${a.n}` : "-"}`);
+  }
+  const unready = BOOKS.filter((b) => !b.courses.length).map((b) => b.title);
+  if (unready.length) lines.push(`（还没导入教材的科目：${unready.join("、")}）`);
+  lines.push(`\n【过去问按コース正确率】\n` + acc.filter((x) => x.n).map((x) => `${x.b.title} 第${x.c.n}コース ${x.c.title}：${x.ok}/${x.n}`).join("\n"));
+  lines.push(`\n【今天到期】复习 ${dueList().length} 节；到期错题 ${dueWrongKeys().length} 个（错题本共 ${wrongKeys().length}）`);
+  const st = openStuck(); if (st.length) lines.push(`【没解决的卡点】\n` + st.slice(0, 15).map((x) => `- ${POINT_BY_ID[x.pointId]?.title || ""}：${String(x.text).slice(0, 80)}`).join("\n"));
+  lines.push(`\n【最近 14 天学习记录】`);
+  for (let i = 13; i >= 0; i--) { const d = addDays(-i), x = dayData(d); if (!x.any) continue;
+    lines.push(`${d}：${minsOf(x.secs) || "—"}；${x.rows.map((o) => `${POINT_BY_ID[o.id].title}${o.ev.length ? `(${o.ev.map((e) => EV[e]?.[0] || e).join(",")})` : ""}`).join("、")}${x.q ? `；做题 ${x.q}（对 ${x.qOk}）` : ""}`); }
+  const lm = lastMock(); if (lm) lines.push(`最近模考：${lm.title} ${lm.score}/${lm.n}`);
+  return lines.join("\n");
+}
+function aiPlanHtml() {
+  const P0 = S.aiPlan, canGen = ENV.aiMode === "local";
+  if (!P0 && !canGen) return "";
+  const old = P0 && P0.d !== today();
+  const list = P0 ? `<div class="aip-say small ${old ? "muted" : ""}">${old ? `<b>${P0.d} 的规划</b>　` : ""}${esc(P0.say || "")}</div>
+    <div class="plan">${P0.tasks.map((t, i) => { const h = aiPlanHref(t); return `<div class="plan-row ${t.done ? "done" : ""}"><button class="plan-ck aip-ck" data-aip="${i}" title="点一下打勾 / 取消"></button>
+      <div style="flex:1"><div>${esc(t.text)}</div><div class="small muted">${AI_KIND[t.kind] || ""}${t.mins ? ` · 约 ${t.mins} 分钟` : ""}</div></div>${h && !t.done ? `<a class="btn sm" href="${h}">去做</a>` : ""}</div>`; }).join("")}</div>` : "";
+  return `<div class="card aip"><div class="row"><h2 style="margin:0">AI 学习规划</h2><span class="spacer"></span>${P0 ? `<span class="small muted">${P0.tasks.filter((t) => t.done).length} / ${P0.tasks.length} 完成</span>` : ""}</div>
+    ${canGen ? `<div class="aip-in"><textarea id="aipWish" rows="2" placeholder="说说今天的情况和想法，例如：今天只有 40 分钟，想把詐欺・強迫彻底弄懂；最近代理老是做错……（不写也行，AI 按学习记录排）">${esc(P0?.d === today() ? P0.wish || "" : "")}</textarea>
+      <button class="btn primary" id="aipGo">${P0?.d === today() ? "重新规划" : "帮我规划今天"}</button></div>
+      <p class="small muted" style="margin:4px 0 0">AI 会读整个网站的课程清单和你的全部学习记录（进度、正确率、复习、错题、卡点、最近每天学了什么），再结合你说的想法排今天的任务。规划会同步到手机。</p>` : `<p class="small muted" style="margin:4px 0 8px">在电脑上生成，手机上可以看和打勾。</p>`}
+    <div id="aipBody">${list}</div></div>`;
+}
+async function runAiPlan() {
+  const btn = $("#aipGo"), wish = $("#aipWish").value.trim(), body = $("#aipBody");
+  btn.disabled = true; btn.textContent = "规划中…";
+  body.innerHTML = `<div class="empty small">AI 正在读你的学习记录和课程清单，排今天的任务…</div>`;
+  let text = "";
+  try {
+    const context = await planContext();
+    const res = await fetch(`${ENV.aiBase}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "plan", context, wish }) });
+    text = await res.text();
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    const tasks = (j.tasks || []).filter((t) => t?.text).map((t) => ({ text: String(t.text), point: POINT_BY_ID[t.point] ? t.point : "", kind: AI_KIND[t.kind] ? t.kind : "other", mins: Number(t.mins) || 0, done: false }));
+    if (!tasks.length) throw new Error("没有排出任务");
+    S.aiPlan = { d: today(), wish, say: String(j.say || ""), tasks, t: Date.now() };
+    save(); viewHome();
+  } catch (e) {
+    body.innerHTML = `<div class="empty small">规划失败：${esc(text.includes("⚠️") ? text.slice(text.indexOf("⚠️")) : e.message)}</div>`;
+    btn.disabled = false; btn.textContent = "再试一次";
+  }
+}
+
 function viewHome() {
   const left = daysBetween(today(), EXAM_DATE);
   const next = POINTS.find((p) => statusOf(p.id) === "learning") || POINTS.find((p) => statusOf(p.id) === "new");
-  const studyDays = Object.keys(S.days).length;
-  const m = POINTS.filter((p) => statusOf(p.id) === "mastered").length;
+  const studied = POINTS.filter((p) => isStudied(statusOf(p.id))).length;
   const tasks = todayTasks(), nDone = tasks.filter((t) => t.done).length;
   const plan = planOf();
   const kt = kkTotals();
+  const td = dayData(today());
 
   let streak = 0; for (let i = S.days[today()] ? 0 : 1; S.days[addDays(-i)]; i++) streak++; // 今天还没学也不算断
   const rest = tasks.length - nDone, C = 2 * Math.PI * 42;
   const FIRE = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 3.5-1.5 5-1.5 7.5 0 1.4 1 2.5 2.3 2.5 1.6 0 2.4-1.3 2.2-3.2C17.6 10.6 19 13 19 15.5 19 19.1 15.9 22 12 22s-7-2.9-7-6.5C5 10 10.5 8 12 2z"/></svg>`;
   const nb = next ? BOOK_BY_ID[next.book] : null;
+  const np = next ? P(next.id) : null;
   $("#app").innerHTML = `
   <div class="hero">
     <div class="hero-today">
@@ -176,62 +255,60 @@ function viewHome() {
         <div class="chips">
           <span class="chip fire">${FIRE}连续 <b>${streak}</b> 天</span>
           <span class="chip">距考试 <b>${left}</b> 天</span>
-          <span class="chip">已掌握 <b>${m}</b> / ${POINTS.length}</span>
+          <span class="chip">今天学了 <b>${td.secs ? Math.max(1, Math.round(td.secs / 60)) : 0}</b> 分钟</span>
+          <span class="chip">已学 <b>${studied}</b> / ${POINTS.length} 节</span>
           ${kt.n ? `<span class="chip">过去问 <b>${Math.round((kt.ok / kt.n) * 100)}%</b></span>` : ""}
         </div>
       </div>
     </div>
     ${next ? `<a class="hero-go" href="#/p/${next.id}"><span class="k">${statusOf(next.id) === "learning" ? "接着学" : "下一节"} · ${esc(nb.title)} 第${next.course}コース</span>
-      <span class="t">${ja(next.title)}</span><span class="s">${ja(next.courseTitle)}</span><span class="arrow">→</span></a>`
-      : `<div class="hero-go"><span class="t">已导入的部分全部掌握了！</span><span class="s">等新科目导入后继续</span></div>`}
+      <span class="t">${ja(next.title)}</span><span class="s">${statusOf(next.id) === "learning" ? `① 听懂 ${step1(np) ? "✓" : Math.round(Math.max(cover(np, "a"), cover(np, "v")) * 100) + "%"} · ② 讲义 ${step2(np) ? "✓" : "未完成"}` : ja(next.courseTitle)}</span><span class="arrow">→</span></a>`
+      : `<div class="hero-go"><span class="t">已导入的部分全部学过了！</span><span class="s">等新科目导入后继续</span></div>`}
   </div>
-  <div class="card">
-    <div class="row"><h2 style="margin:0">今日计划</h2><span class="spacer"></span><span class="muted small">完成 ${nDone} / ${tasks.length}</span></div>
-    <div class="plan">${tasks.map((t) => `<div class="plan-row ${t.done ? "done" : ""}"><span class="plan-ck"></span>
-      <div style="flex:1"><div>${t.text}</div>${t.sub ? `<div class="small muted">${t.sub}</div>` : ""}</div>
-      ${t.done ? "" : `<a class="btn sm" href="${t.href}">${t.btn}</a>`}</div>`).join("")}</div>
-    <details class="small" style="margin-top:8px"><summary class="muted">调整计划</summary>
-      <div class="row" style="margin-top:8px">
-        <label>已导入的课在 <input type="date" id="planBy" class="btn sm" value="${plan.by}"> 前学完</label>
-        <label>每天 ○× <input type="number" id="planOx" class="btn sm" min="0" max="200" step="5" value="${plan.ox}" style="width:70px"> 肢</label>
-      </div>
-      <p class="muted" style="margin:6px 0 0">新课数 = 剩下没学的节数 ÷ 剩余天数，每天自动重算。复习按 1、3、7、14、30、60 天安排；做错的题对应的已掌握ポイント会排到第二天回炉。</p>
-    </details>
+  ${aiPlanHtml()}
+  <div class="grid-2 home-2">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">今日计划</h2><span class="spacer"></span><span class="muted small">完成 ${nDone} / ${tasks.length}</span></div>
+      <div class="plan">${tasks.map((t) => `<div class="plan-row ${t.done ? "done" : ""}"><span class="plan-ck"></span>
+        <div style="flex:1"><div>${t.text}</div>${t.sub ? `<div class="small muted">${t.sub}</div>` : ""}</div>
+        ${t.done ? "" : `<a class="btn sm" href="${t.href}">${t.btn}</a>`}</div>`).join("")}</div>
+      <details class="small" style="margin-top:8px"><summary class="muted">调整计划</summary>
+        <div class="row" style="margin-top:8px">
+          <label>已导入的课在 <input type="date" id="planBy" class="btn sm" value="${plan.by}"> 前学完</label>
+          <label>每天 ○× <input type="number" id="planOx" class="btn sm" min="0" max="200" step="5" value="${plan.ox}" style="width:70px"> 肢</label>
+        </div>
+        <p class="muted" style="margin:6px 0 0">新课数 = 还没学过的节数 ÷ 剩余天数，每天自动重算。</p>
+      </details>
+    </div>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">今天学了什么</h2><span class="spacer"></span><a class="small" href="#/stats">看每天的记录 →</a></div>
+      <div id="todayLog" style="margin-top:8px">${dayHtml(today())}</div>
+    </div>
   </div>
-  <div class="card" id="predict"><h2>预测得分</h2><div class="empty">计算中…</div></div>
-  <h2 class="sec-h">四科进度 <span class="muted small">点进去看目录</span></h2>
+  <h2 class="sec-h">四科进度 <a class="muted small" href="#/stats">详细统计 →</a></h2>
+  ${stLegend()}
   <div class="sb-grid">${BOOKS.map((b) => { const x = bookStat(b);
     return `<a class="sb-card bk-${b.id} ${x.total ? "" : "off"}" href="#/toc/${b.id}">
       <div class="row"><b class="sb-t">${esc(b.title)}</b><span class="spacer"></span><span class="small sb-q">${b.examQ} 题</span></div>
-      ${x.total ? `<div class="sb-big">${Math.round((x.m / x.total) * 100)}<small>%</small></div>
-        <div class="sb-bar"><i style="width:${(x.m / x.total) * 100}%"></i><i class="l" style="width:${(x.l / x.total) * 100}%"></i></div>
-        <div class="small sb-sub">已掌握 ${x.m} · 学习中 ${x.l} · 共 ${x.total} 节</div>`
+      ${x.total ? `<div class="sb-big">${Math.round(((x.m + x.d) / x.total) * 100)}<small>%</small></div>
+        ${stBar(x)}
+        <div class="small sb-sub">学过 ${x.d + x.m}（已掌握 ${x.m}）· 学习中 ${x.l} · 共 ${x.total} 节</div>`
       : `<div class="sb-empty">教材待导入</div><div class="small sb-sub">${esc(b.qNo)}</div>`}</a>`; }).join("")}</div>
-  <div class="card">
-    <h2>每一节怎么学</h2>
-    <ol style="margin:0;padding-left:1.3em">
-      <li><b>听原文</b>：先听作者朗读这一节（可以调速），跟着看日文原文。</li>
-      <li><b>读中文讲义</b>：AI 根据原文生成的中文讲义，弄懂"为什么"。</li>
-      <li><b>做本节真题</b>：一問一答 ○× 和过去问，错的自动进错题本。</li>
-      <li><b>问 AI</b>：哪里不懂直接问；然后让 AI 出题，或者你讲给 AI 听。</li>
-      <li><b>标记状态</b>：真懂了就标「已掌握」，系统会在 1、3、7、14、30、60 天后安排复习。</li>
-    </ol>
-  </div>`;
+  ${stRules()}`;
   const setPlan = () => { const p = planOf(); p.by = $("#planBy").value || p.by; p.ox = Math.max(0, Number($("#planOx").value) || 0); p.t = Date.now(); save(); viewHome(); };
   $("#planBy").onchange = setPlan; $("#planOx").onchange = setPlan;
-  predictScore().then((rows) => {
-    const box = $("#predict"); if (!box) return;
-    const ok = rows.filter((x) => x.est !== null), all = ok.length === rows.length;
-    const sum = ok.reduce((a, x) => a + x.est, 0), maxQ = ok.reduce((a, x) => a + x.b.examQ, 0);
-    box.innerHTML = `<div class="row"><h2 style="margin:0">预测得分</h2><span class="spacer"></span>
-      ${all ? `<b class="pred-total ${sum >= 38 ? "ok" : sum >= 33 ? "mid" : "ng"}">${Math.round(sum)} / ${EXAM_TOTAL}</b>` : ok.length ? `<span class="small muted">已有数据的科目：约 ${Math.round(sum)} / ${maxQ}</span>` : ""}</div>
-      <p class="small muted" style="margin:4px 0 8px">每科用最近 30 次四选一（含模考）的正确率 × 本试题数估算；少于 10 次显示「数据不足」。${PASS_HINT}。</p>
-      ${rows.map((x) => `<div class="hrow"><span class="hl">${esc(x.b.title)}</span>
-        ${x.est !== null ? `<div class="hbar single"><i class="${x.acc >= 0.7 ? "ok" : "ng"}" style="width:${x.acc * 100}%"></i></div><span class="hv">${x.est.toFixed(1)} / ${x.b.examQ}</span>`
-          : `<span class="small muted" style="flex:1">${!x.has ? "题库待导入" : `数据不足（已做 ${x.n}/10 题）`}</span><span class="hv">— / ${x.b.examQ}</span>`}</div>`).join("")}
-      ${all ? "" : `<p class="small muted" style="margin:8px 0 0">四科都有数据后才显示总分预测。</p>`}`;
-  }).catch(() => {});
+  if ($("#aipGo")) $("#aipGo").onclick = runAiPlan;
+  document.querySelectorAll("[data-aip]").forEach((b) => b.onclick = () => { const t = S.aiPlan.tasks[b.dataset.aip]; t.done = !t.done; S.aiPlan.t = Date.now(); save(); viewHome(); });
 }
+// 四档状态：进度条、图例、判定规则（首页、目录、统计共用）
+const stBar = (x) => `<div class="sb-bar st4"><i class="m" style="width:${(x.m / x.total) * 100}%"></i><i class="d" style="width:${(x.d / x.total) * 100}%"></i><i class="l" style="width:${(x.l / x.total) * 100}%"></i></div>`;
+const stLegend = () => `<div class="legend st-legend small"><span><i class="st mastered"></i>已掌握</span><span><i class="st learned"></i>学过</span><span><i class="st learning"></i>学习中</span><span><i class="st"></i>未学</span></div>`;
+const stRules = () => `<details class="card st-rules small"><summary><b>状态怎么判定</b>（不是点开就算）</summary>
+  <ul>
+    <li><b>学习中</b>：朗读或讲解视频真的播放过（至少完整听过一句）。</li>
+    <li><b>学过</b>：① 听懂——朗读或讲解视频有 ${STEP1 * 100}% 的句子完整播过（拖进度条跳过的不算）；② 讲义——中文讲义读到最后、累计 ${READ_MIN} 秒以上。两步都完成自动变成「学过」，第二天开始按 1、3、7、14、30、60 天复习。以前学过但没有播放记录的节，可以在讲义页右上角手动标「学过」。</li>
+    <li><b>已掌握</b>：复习时连续 2 次「记得」，并且这一节闪卡 + 真题正确率 ≥ 70%（至少做 5 次）。由系统判定，不能手动标；复习点「忘了」或相关真题做错会退回。</li>
+  </ul></details>`;
 
 // ---------------- 目录（四科） ----------------
 function viewToc(bookId) {
@@ -247,15 +324,16 @@ function viewToc(bookId) {
   }
   const st = bookStat(b);
   const nowCourse = (POINTS.find((p) => p.book === b.id && statusOf(p.id) === "learning") || POINTS.find((p) => p.book === b.id && statusOf(p.id) === "new"))?.course;
+  const studiedN = st.m + st.d;
   const SC = 2 * Math.PI * 16, nExamsHint = 8;
   $("#app").innerHTML = `<h1>目录</h1>${tabs}
-  <div class="toc-head bk-${b.id}"><div class="sb-big">${Math.round((st.m / st.total) * 100)}<small>%</small></div>
-    <div style="flex:1;min-width:180px"><b>${esc(b.title)}</b>（${esc(b.zh)}）${b.volume ? ` · ${b.volume}` : ""}<div class="small">${b.courses.length} 个コース · ${st.total} 个ポイント · 已掌握 ${st.m} · 本试 ${b.examQ} 题（${esc(b.qNo)}）</div>
-    <div class="sb-bar"><i style="width:${(st.m / st.total) * 100}%"></i><i class="l" style="width:${(st.l / st.total) * 100}%"></i></div></div></div>
+  <div class="toc-head bk-${b.id}"><div class="sb-big">${Math.round((studiedN / st.total) * 100)}<small>%</small></div>
+    <div style="flex:1;min-width:180px"><b>${esc(b.title)}</b>（${esc(b.zh)}）${b.volume ? ` · ${b.volume}` : ""}<div class="small">${b.courses.length} 个コース · ${st.total} 个ポイント · 学过 ${studiedN}（已掌握 ${st.m}）· 本试 ${b.examQ} 题（${esc(b.qNo)}）</div>
+    ${stBar(st)}</div></div>
   <details class="toc-help" open><summary>怎么看这一页</summary>
     <div class="toc-help-grid">
-      <div><b>第1コース … p.1 · 已掌握 0/6</b><br>p.1 = 这门コース从教材第 1 页开始；0/6 = 这门コース 6 个ポイント里已掌握 0 个。</div>
-      <div><b>左边的小圆点</b><br><i class="st mastered"></i> 已掌握　<i class="st learning"></i> 学习中　<i class="st"></i> 还没学；<span class="due-tag">复习</span> = 今天到了复习的日子。</div>
+      <div><b>第1コース … p.1 · 学过 0/6</b><br>p.1 = 这门コース从教材第 1 页开始；0/6 = 这门コース 6 个ポイント里学过 0 个（①听懂 ②讲义 都完成）。</div>
+      <div><b>左边的小圆点</b><br><i class="st mastered"></i> 已掌握　<i class="st learned"></i> 学过　<i class="st learning"></i> 学习中　<i class="st"></i> 还没学；<span class="due-tag">复习</span> = 今天到了复习的日子。</div>
       <div><b>重要度</b><br><span class="imp A">A</span> 最重要，必考　<span class="imp B">B</span> 重要　<span class="imp C">C</span> 一般，有余力再看。教材コースマップ上印了的固定不变；没印的在讲义页自己标。上面「按重要度看」可以只看某一类。</div>
       <div><b>出题场数（近 R2〜R7 共 ${nExamsHint} 场考试）</b><br><span class="freq hot">7/8场</span> = 8 场考试里有 7 场考到这个ポイント。红色 = 高频（6 场以上），橙色 = 常考（4〜5 场），灰色 = 偶尔考。</div>
     </div></details>
@@ -263,11 +341,11 @@ function viewToc(bookId) {
   <div class="route bk-${b.id}">
   ${b.courses.map((c) => {
     const pts = POINTS.filter((p) => p.book === b.id && p.course === c.n);
-    const done = pts.filter((p) => statusOf(p.id) === "mastered").length;
+    const done = pts.filter((p) => isStudied(statusOf(p.id))).length;
     const cls = done === pts.length ? "done" : c.n === nowCourse ? "now" : "";
     return `<div class="course ${cls}">
       <div class="stop"><svg viewBox="0 0 37 37"><circle class="bg" cx="18.5" cy="18.5" r="16" stroke-width="2"/>${done && done < pts.length ? `<circle class="fg" cx="18.5" cy="18.5" r="16" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${SC}" stroke-dashoffset="${SC * (1 - done / pts.length)}"/>` : ""}</svg><span>${done === pts.length ? "✓" : c.n}</span></div>
-      <div class="course-h"><b>第${c.n}コース ${ja(c.title)}</b>${cls === "now" ? `<span class="now-tag">学到这里</span>` : ""}<span class="muted small" title="教材第 ${c.p} 页起；${pts.length} 个ポイント里已掌握 ${done} 个">教材 p.${c.p} · 已掌握 ${done}/${pts.length}</span></div>
+      <div class="course-h"><b>第${c.n}コース ${ja(c.title)}</b>${cls === "now" ? `<span class="now-tag">学到这里</span>` : ""}<span class="muted small" title="教材第 ${c.p} 页起；${pts.length} 个ポイント里学过 ${done} 个">教材 p.${c.p} · 学过 ${done}/${pts.length}</span></div>
       <div class="plist">${pts.map((pt) => {
         const imp = impOf(pt), r = S.points[pt.id]?.review;
         return `<a class="pitem" href="#/p/${pt.id}" data-pid="${pt.id}" data-imp="${imp || ""}"><i class="st ${statusOf(pt.id)}"></i>
@@ -319,11 +397,22 @@ function renderImp(pt, editing = false, pick = null) {
   if ($("#impCancel")) $("#impCancel").onclick = () => renderImp(pt);
 }
 
+// 讲义页顶部：这一节两步的完成情况 + 状态（未学 / 学习中 / 学过 / 已掌握）
+function renderStepBox(id) {
+  const p = P(id), st = p.status || "new";
+  const a = cover(p, "a"), v = cover(p, "v"), s1 = step1(p), s2 = step2(p), acc = accOf(p);
+  const pc = (x) => Math.round(x * 100) + "%";
+  const t1 = `① 听懂：朗读 ${pc(a)}${p.prog?.vn ? ` · 视频 ${pc(v)}` : ""}（任一达到 ${STEP1 * 100}% 算完成；拖进度条跳过的不算）`;
+  const t2 = `② 讲义：${p.prog?.end ? "已读到最后" : "还没读到最后"} · 读了 ${Math.round((p.prog?.rd || 0) / 6) / 10} 分钟（要读到最后且 ≥ ${READ_MIN} 秒）`;
+  const left = masteryLeft(p);
+  $("#stepBox").innerHTML = `<span class="step ${s1 ? "ok" : ""}" title="${esc(t1)}">① 听懂 ${s1 ? "✓" : pc(Math.max(a, v))}</span><span class="step ${s2 ? "ok" : ""}" title="${esc(t2)}">② 讲义 ${s2 ? "✓" : p.prog?.end ? "…" : "—"}</span>`;
+  $("#stSeg").innerHTML = ["new", "learning", "learned", "mastered"].map((k) => `<button data-st="${k}" class="${st === k ? "on " + k : ""} ${k === "mastered" && st !== k ? "auto" : ""}"
+    title="${k === "mastered" ? (st === k ? "已掌握" : `由系统判定：${esc(left.join("；") || "已达到条件")}${acc.n ? `（闪卡/真题 ${acc.ok}/${acc.n}）` : ""}`) : k === "learned" ? "①② 两步完成后自动变成学过；以前学过的可以手动标" : ""}">${ST_LABEL[k]}</button>`).join("");
+}
 async function viewPoint(id, opts = {}) {
   const pt = POINT_BY_ID[id];
   if (!pt) return viewToc();
   const p = P(id);
-  if (p.status === "new") { p.status = "learning"; p.started = today(); touchDay(); save(); }
   const idx = POINTS.indexOf(pt);
   const prev = POINTS[idx - 1], next = POINTS[idx + 1];
   const isDue = p.review && p.review.due <= today();
@@ -336,7 +425,8 @@ async function viewPoint(id, opts = {}) {
     <div class="spacer"><h1>第${pt.n}ポイント　${ja(pt.title)}</h1></div>
     <div class="row">
       <span id="impBox" class="imp-box"></span><span id="lecStress"></span>
-      <div class="seg" id="stSeg">${[["new", "未学"], ["learning", "学习中"], ["mastered", "已掌握"]].map(([k, v]) => `<button data-st="${k}" class="${p.status === k ? "on " + k : ""}">${v}</button>`).join("")}</div>
+      <span id="stepBox" class="step-box"></span>
+      <div class="seg" id="stSeg"></div>
     </div>
   </div>
   ${isDue || opts.review ? `<div class="review-bar"><div class="row"><b>复习这一节</b><span class="small muted">先让 AI 考你几个问题，答完后给自己打分：</span>${ENV.ai ? `<button class="btn sm" id="reviewAsk">让 AI 考我</button>` : ""}<span class="spacer"></span>
@@ -405,7 +495,15 @@ async function viewPoint(id, opts = {}) {
   </div>`;
 
   // 事件
-  $("#stSeg").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) { setStatus(id, b.dataset.st); viewPoint(id); } };
+  $("#stSeg").onclick = (e) => {
+    const b = e.target.closest("[data-st]"); if (!b) return;
+    if (b.dataset.st === "mastered") { const left = masteryLeft(P(id)); if (left.length) alert("「已掌握」由系统判定，不能手动设。还差：\n· " + left.join("\n· ")); return; }
+    if (b.dataset.st === (P(id).status || "new")) return;
+    if (b.dataset.st === "new" && !confirm("改成「未学」？这一节的复习安排会清掉（播放和阅读记录保留）。")) return;
+    setStatus(id, b.dataset.st); renderStepBox(id);
+  };
+  renderStepBox(id);
+  const stepTimer = setInterval(() => { if (cur?.id !== id || !$("#stepBox")) return clearInterval(stepTimer); renderStepBox(id); }, 3000);
   document.querySelectorAll("[data-rate]").forEach((b) => b.onclick = () => {
     rate(id, b.dataset.rate);
     const nextDue = dueList()[0];
@@ -438,7 +536,7 @@ async function viewPoint(id, opts = {}) {
     $("#leftHint").hidden = true; $("#leftTools").hidden = m !== "lec"; $("#leftToolsA").hidden = m !== "audio";
     // 刚显示出来的工具条重新排一次（隐藏时量不到宽度）
     document.querySelectorAll(".left-tools:not([hidden]) .fit-bar").forEach((b) => b.dispatchEvent(new Event("fit")));
-    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"),
+    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"), track: (n) => listenTracker(id, "v", n),
       getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
       onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
     else cur.lec?.pause();
@@ -464,6 +562,8 @@ async function viewPoint(id, opts = {}) {
   let lay0 = "listen";
   try { lay0 = localStorage.getItem("takken.lay." + id) || "listen"; } catch {}
   setLay(LAYS.some(([k]) => k === lay0) ? lay0 : "listen");
+  // 读讲义：讲义标签开着、右栏看得见时累计阅读时间；读到最后记一次（② 讲义）
+  readTracker(id, () => !$("#tab-explain").hidden && cur.lay !== "listen" && !!$("#explainMd"), $("#tab-explain"));
   initTnotes();
   if ($("#reviewAsk")) $("#reviewAsk").onclick = () => { showTab("chat"); send(QUICK.review); };
   // 手动记：点按钮 +1，点旁边的「−」减一（点错了可以改回来，不会减到 0 以下）
@@ -660,10 +760,14 @@ async function loadAudio(id) {
     const l = e.target.closest(".line"); if (l) { audio.currentTime = cur.segments[l.dataset.i].start; audio.play(); }
   };
   let last = -1;
+  const heard = listenTracker(id, "a", cur.segments.length);
+  audio.onseeking = () => heard.reset();
+  audio.onpause = () => { heard.reset(); flushProg(); };
   audio.ontimeupdate = () => {
     const t = audio.currentTime;
     $("#noteHereT").textContent = fmtT(t);
     let i = cur.segments.findIndex((s) => t >= s.start && t < s.end);
+    heard.tick(t, i, cur.segments[i]?.start ?? t, cur.segments[i]?.end ?? t, !audio.paused, audio.playbackRate);
     if (i < 0) return;
     if (i === last) return;
     last = i;
@@ -908,7 +1012,7 @@ function gradeCard(g) {
   const d = cur.deck, c = cs(d.order[d.i]);
   c[g] = (c[g] || 0) + 1; c.known = g === "ok";
   if (g === "ok" || g === "ng") (S.cardLog ||= []).push([cur.id, d.order[d.i], g === "ok" ? 1 : 0, Math.floor(Date.now() / 1000)]);
-  touchDay(); save();
+  touched(cur.id); touchDay(); save();
   d.i++; d.flipped = false; renderCards();
 }
 function updateCardTab() {
@@ -1091,7 +1195,7 @@ function viewReview() {
   const upcoming = POINTS.filter((pt) => { const r = S.points[pt.id]?.review; return r && r.due > today(); })
     .sort((a, b) => S.points[a.id].review.due.localeCompare(S.points[b.id].review.due)).slice(0, 12);
   $("#app").innerHTML = `<h1>今日复习</h1>
-  <p class="muted small" style="margin-top:0">标记「已掌握」的ポイント会在 1、3、7、14、30、60 天后再次出现。复习时让 AI 提问，然后根据自己答得怎么样打分。</p>
+  <p class="muted small" style="margin-top:0">「学过」的ポイント会在 1、3、7、14、30、60 天后再次出现。复习时让 AI 提问，然后根据自己答得怎么样打分；连续 2 次「记得」且闪卡 + 真题正确率 ≥ 70% 就变成「已掌握」。</p>
   <div class="card">${due.length ? `
     <div class="row" style="margin-bottom:10px"><b>今天要复习 ${due.length} 个</b><span class="spacer"></span><a class="btn primary" href="#/p/${due[0].id}/review">开始复习 →</a></div>
     <div class="plist">${due.map((pt) => `<a class="pitem" href="#/p/${pt.id}/review"><i class="st ${statusOf(pt.id)}"></i><span class="t">${ja(pt.courseTitle)} › ${ja(pt.title)}</span></a>`).join("")}</div>`
@@ -1461,11 +1565,12 @@ function viewImport(raw) {
 // ---------------- 统计 ----------------
 // 统计：先看四科全貌，再按科目看各コース
 let statsBook = (() => { try { return localStorage.getItem("takken.statsBook") || "kenri"; } catch { return "kenri"; } })();
+let statsDay = null;
 function viewStats() {
   const pts = (pt) => S.points[pt.id] || {};
   const all = POINTS.map((pt) => ({ pt, p: pts(pt) }));
-  const mastered = all.filter((x) => x.p.status === "mastered").length;
-  const learning = all.filter((x) => x.p.status === "learning").length;
+  const cnt = (st) => all.filter((x) => (x.p.status || "new") === st).length;
+  const mastered = cnt("mastered"), learned = cnt("learned"), learning = cnt("learning");
   const sum = (f, xs = all) => xs.reduce((n, x) => n + f(x.p), 0);
   const knownOf = (p) => Object.values(p.cardStat || {}).filter((c) => c.known).length;
   const known = sum(knownOf);
@@ -1473,13 +1578,15 @@ function viewStats() {
   const ds = dojoStats();
   const kt = kkTotals();
   const qOk = sum((p) => p.quiz?.ok || 0) + ds.ok + kt.ok, qNg = sum((p) => p.quiz?.ng || 0) + ds.ng + (kt.n - kt.ok);
-  const asks = sum((p) => (p.chat || []).filter((m) => m.role === "user").length);
   const stuckOpen = S.stuck.filter((x) => !x.done).length, stuckDone = S.stuck.length - stuckOpen;
   const dayKeys = Object.keys(S.days).sort();
   const first = dayKeys[0];
-  const days = Array.from({ length: 30 }, (_, i) => { const d = addDays(i - 29); return { d, n: S.days[d] || 0 }; });
-  const dMax = Math.max(1, ...days.map((x) => x.n));
   let streak = 0; for (let i = S.days[today()] ? 0 : 1; S.days[addDays(-i)]; i++) streak++;
+  // 每天的学习分钟（S.daylog 记的听 / 看 / 读）；有记录之前的日子只知道「学过」
+  const minsAt = (d) => Math.round(Object.values(S.daylog?.[d] || {}).reduce((n, x) => n + (x.a || 0) + (x.v || 0) + (x.r || 0), 0) / 60);
+  const total = Object.keys(S.daylog || {}).reduce((n, d) => n + minsAt(d), 0);
+  const days = Array.from({ length: 30 }, (_, i) => { const d = addDays(i - 29); return { d, n: minsAt(d) }; });
+  const dMax = Math.max(1, ...days.map((x) => x.n));
   const due = Array.from({ length: 14 }, (_, i) => { const d = addDays(i); return { d, n: all.filter((x) => x.p.review && (i === 0 ? x.p.review.due <= d : x.p.review.due === d)).length }; });
   const dueMax = Math.max(1, ...due.map((x) => x.n));
   const md2 = (d) => d.slice(5).replace("-", "/");
@@ -1487,52 +1594,73 @@ function viewStats() {
   const colChart = (data, max, label) => `<div class="cols">${data.map((x) =>
     `<div class="col" title="${x.d}：${label} ${x.n}"><div class="col-bar" style="height:${(x.n / max) * 100}%"></div>${x.n ? `<span class="col-v">${x.n}</span>` : ""}</div>`).join("")}</div>
     <div class="cols-x"><span>${md2(data[0].d)}</span><span>${md2(data[Math.floor(data.length / 2)].d)}</span><span>${md2(data.at(-1).d)}</span></div>`;
-  // 四科卡片
-  const bookCard = (b) => {
-    const xs = all.filter((x) => x.pt.book === b.id), total = xs.length;
-    const m = xs.filter((x) => x.p.status === "mastered").length, l = xs.filter((x) => x.p.status === "learning").length;
-    return `<a class="sb-card bk-${b.id}" href="javascript:void 0" data-sb="${b.id}">
-      <div class="row"><b class="sb-t">${esc(b.title)}</b><span class="spacer"></span><span class="small sb-q">本试 ${b.examQ} 题</span></div>
-      ${total ? `<div class="sb-big">${Math.round((m / total) * 100)}<small>%</small></div><div class="small sb-sub">已掌握 ${m} / ${total} ポイント${l ? ` · 学习中 ${l}` : ""}</div>
-        <div class="sb-bar"><i style="width:${(m / total) * 100}%"></i><i class="l" style="width:${(l / total) * 100}%"></i></div>
-        <div class="sb-meta small"><span>闪卡记住 <b>${sum(knownOf, xs)}</b></span><span>过去问 <b data-acc="${b.id}">…</b></span></div>`
-      : `<div class="sb-empty">教材待导入</div><div class="small sb-sub">${esc(b.qNo)} · 音频到了就补上</div>
-        <div class="sb-meta small"><span>过去问 <b data-acc="${b.id}">…</b></span></div>`}
-    </a>`;
-  };
+  // 学习日历：最近 16 周，一列一周（周一在上）；颜色深浅 = 学习分钟（没有分钟记录、但那天有学习动作的给最浅一档）
+  const W = 16, t0 = new Date(today()); const dow = (t0.getDay() + 6) % 7;
+  const cells = [];
+  for (let i = W * 7 - 1 - (6 - dow); i >= -(6 - dow); i--) { const d = addDays(-i); const m = minsAt(d), act = S.days[d] || 0;
+    const lv = d > today() ? -1 : m >= 90 ? 4 : m >= 45 ? 3 : m >= 15 ? 2 : m > 0 || act ? 1 : 0; cells.push({ d, m, act, lv }); }
+  statsDay ||= today();
 
-  $("#app").innerHTML = `<h1>统计</h1>
-  <p class="muted small" style="margin-top:0">${first ? `从 ${first} 开始，已经学了 ${dayKeys.length} 天${streak ? `，连续 ${streak} 天` : ""}。` : "还没有学习记录。"}</p>
+  $("#app").innerHTML = `<h1>学习记录</h1>
+  <p class="muted small" style="margin-top:0">${first ? `从 ${first} 开始，已经学了 ${dayKeys.length} 天${streak ? `，连续 ${streak} 天` : ""}${total ? `，记录到的学习时长共 ${total >= 60 ? `${Math.floor(total / 60)} 小时 ${total % 60} 分` : `${total} 分钟`}` : ""}。` : "还没有学习记录。"}</p>
   <div class="stats">
-    ${tile(mastered, "已掌握的ポイント", `/ ${POINTS.length}`)}
+    ${tile(learned + mastered, "学过的ポイント", `/ ${POINTS.length} · 已掌握 ${mastered}`)}
+    ${tile(learning, "学习中")}
     ${tile(known, "闪卡已记住", `张 · 练 ${tries} 次`)}
     ${tile(qOk + qNg ? Math.round((qOk / (qOk + qNg)) * 100) + "%" : "—", "真题正确率", qOk + qNg ? `${qOk}/${qOk + qNg}` : "")}
-    ${tile(asks, "问 AI 的次数")}
     ${tile(stuckOpen, "没解决的卡点", stuckDone ? `· 已解决 ${stuckDone}` : "")}
   </div>
-  <h2 class="sec-h">四科一览 <span class="muted small">共 ${EXAM_TOTAL} 题 · ${esc(PASS_HINT)}</span></h2>
-  <div class="sb-grid">${BOOKS.map(bookCard).join("")}</div>
+  <div class="grid-2 cal-2">
+    <div class="card"><h2>学习日历</h2><p class="small muted" style="margin-top:-6px">颜色越深学得越久，点某一天看那天学了什么。</p>
+      <div class="cal" style="grid-template-columns:repeat(${W}, 1fr)">${cells.map((c) => `<button class="cal-d lv${c.lv} ${c.d === statsDay ? "on" : ""}" data-day="${c.d}" ${c.lv < 0 ? "disabled" : ""} title="${c.d}${c.m ? `：${c.m} 分钟` : c.act ? "：有学习" : ""}"></button>`).join("")}</div>
+      <div class="cal-x small muted"><span>${md2(cells[0].d)}</span><span class="legend"><span>少</span>${[0, 1, 2, 3, 4].map((l) => `<i class="cal-d lv${l}"></i>`).join("")}<span>多</span></span><span>${md2(today())}</span></div></div>
+    <div class="card"><div class="row"><h2 style="margin:0" id="dayH"></h2><span class="spacer"></span><button class="btn sm" id="dayPrev">‹ 前一天</button><button class="btn sm" id="dayNext">后一天 ›</button></div>
+      <div id="dayBody" style="margin-top:10px"></div></div>
+  </div>
+  <div class="card" id="predict"><h2>预测得分</h2><div class="empty">计算中…</div></div>
   <div class="grid-2">
-    <div class="card"><h2>最近 30 天学习量</h2><p class="small muted" style="margin-top:-6px">每天的学习动作数（新的一节、打分、闪卡、问 AI、做题……）</p>${colChart(days, dMax, "学习动作")}</div>
+    <div class="card"><h2>最近 30 天学习时长</h2><p class="small muted" style="margin-top:-6px">每天听朗读、看讲解视频、读讲义的分钟数（12/11 起开始记录）。</p>${colChart(days, dMax, "分钟")}</div>
     <div class="card"><h2>接下来 14 天要复习</h2><p class="small muted" style="margin-top:-6px">第一根包括今天和已经过期的。</p>${colChart(due, dueMax, "要复习")}</div>
   </div>
   ${trendCard()}
   <h2 class="sec-h" id="sbHead">分科详情</h2>
-  <div class="book-tabs" id="sbTabs">${BOOKS.map((b) => `<a href="javascript:void 0" class="book-tab bk-${b.id}" data-sb="${b.id}"><b>${esc(b.title)}</b><span class="small">${b.courses.length ? `${b.courses.length} 个コース` : "待导入"}</span></a>`).join("")}</div>
-  <div id="sbBody"></div>`;
+  <div class="book-tabs" id="sbTabs">${BOOKS.map((b) => { const x = bookStat(b);
+    return `<a href="javascript:void 0" class="book-tab bk-${b.id}" data-sb="${b.id}"><b>${esc(b.title)}</b><span class="small">${x.total ? `学过 ${x.m + x.d}/${x.total}` : "待导入"}</span></a>`; }).join("")}</div>
+  <div id="sbBody"></div>
+  ${stRules()}`;
   mountTrend();
-  bookAccuracy().then((acc) => {
-    for (const el of document.querySelectorAll("[data-acc]")) { const a = acc[el.dataset.acc];
-      el.textContent = !a?.total ? "待导入" : a.n ? `${Math.round((a.ok / a.n) * 100)}%` : "未做"; }
+  const showDay = (d) => {
+    statsDay = d;
+    const wk = "日一二三四五六"[new Date(d).getDay()];
+    $("#dayH").textContent = `${d === today() ? "今天" : d === addDays(-1) ? "昨天" : md2(d)}（周${wk}）学了什么`;
+    $("#dayBody").innerHTML = dayHtml(d);
+    document.querySelectorAll(".cal-d[data-day]").forEach((c) => c.classList.toggle("on", c.dataset.day === d));
+    $("#dayNext").disabled = d >= today();
+  };
+  const shift = (n) => { const t = new Date(statsDay); t.setDate(t.getDate() + n); showDay(t.toLocaleDateString("sv-SE")); };
+  $("#dayPrev").onclick = () => shift(-1); $("#dayNext").onclick = () => shift(1);
+  showDay(statsDay);
+  predictScore().then((rows) => {
+    const box = $("#predict"); if (!box) return;
+    const ok = rows.filter((x) => x.est !== null), allOk = ok.length === rows.length;
+    const sm = ok.reduce((a, x) => a + x.est, 0), maxQ = ok.reduce((a, x) => a + x.b.examQ, 0);
+    box.innerHTML = `<div class="row"><h2 style="margin:0">预测得分</h2><span class="spacer"></span>
+      ${allOk ? `<b class="pred-total ${sm >= 38 ? "ok" : sm >= 33 ? "mid" : "ng"}">${Math.round(sm)} / ${EXAM_TOTAL}</b>` : ok.length ? `<span class="small muted">已有数据的科目：约 ${Math.round(sm)} / ${maxQ}</span>` : ""}</div>
+      <p class="small muted" style="margin:4px 0 8px">每科用最近 30 次四选一（含模考）的正确率 × 本试题数估算；少于 10 次显示「数据不足」。${PASS_HINT}。</p>
+      ${rows.map((x) => `<div class="hrow"><span class="hl">${esc(x.b.title)}</span>
+        ${x.est !== null ? `<div class="hbar single"><i class="${x.acc >= 0.7 ? "ok" : "ng"}" style="width:${x.acc * 100}%"></i></div><span class="hv">${x.est.toFixed(1)} / ${x.b.examQ}</span>`
+          : `<span class="small muted" style="flex:1">${!x.has ? "题库待导入" : `数据不足（已做 ${x.n}/10 题）`}</span><span class="hv">— / ${x.b.examQ}</span>`}</div>`).join("")}`;
   }).catch(() => {});
-  const show = (id, scroll) => {
+  const show = (id) => {
     statsBook = BOOK_BY_ID[id] ? id : "kenri";
     try { localStorage.setItem("takken.statsBook", statsBook); } catch {}
     document.querySelectorAll("#sbTabs .book-tab").forEach((t) => t.classList.toggle("on", t.dataset.sb === statsBook));
     renderStatsBook(statsBook, all, knownOf);
-    if (scroll) $("#sbHead").scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  $("#app").onclick = (e) => { const t = e.target.closest("[data-sb]"); if (t) show(t.dataset.sb, !t.closest("#sbTabs")); };
+  $("#app").onclick = (e) => {
+    const t = e.target.closest("[data-sb]"); if (t) return show(t.dataset.sb);
+    const c = e.target.closest(".cal-d[data-day]"); if (c) showDay(c.dataset.day);
+  };
   show(statsBook);
 }
 function renderStatsBook(bookId, all, knownOf) {
@@ -1545,7 +1673,7 @@ function renderStatsBook(bookId, all, knownOf) {
   }
   const courses = b.courses.map((c) => {
     const xs = all.filter((x) => x.pt.book === b.id && x.pt.course === c.n);
-    return { c, total: xs.length, m: xs.filter((x) => x.p.status === "mastered").length, l: xs.filter((x) => x.p.status === "learning").length,
+    return { c, total: xs.length, m: xs.filter((x) => x.p.status === "mastered").length, d: xs.filter((x) => x.p.status === "learned").length, l: xs.filter((x) => x.p.status === "learning").length,
       known: xs.reduce((n, x) => n + knownOf(x.p), 0) };
   });
   const kMax = Math.max(1, ...courses.map((x) => x.known));
@@ -1565,12 +1693,12 @@ function renderStatsBook(bookId, all, knownOf) {
         <span class="hv">${x.ok + x.ng ? `${x.ok}/${x.ok + x.ng}` : "—"}</span></div>`).join("")}</div>`;
   }
   box.innerHTML = `<div class="grid-2 ${dojo ? "quad" : "trio"} bk-${b.id}">
-    <div class="card"><h2>各コース掌握</h2>
-      <div class="legend" style="margin:-4px 0 10px"><span><i class="dot" style="background:var(--bk)"></i>已掌握</span><span><i class="dot" style="background:var(--warn)"></i>学习中</span><span><i class="dot" style="background:var(--line-2)"></i>未学</span></div>
-      ${courses.map((x) => `<div class="hrow" title="${esc(x.c.title)}：已掌握 ${x.m}，学习中 ${x.l}，未学 ${x.total - x.m - x.l}">
+    <div class="card"><h2>各コース进度</h2>
+      ${stLegend()}
+      ${courses.map((x) => { const n = x.total - x.m - x.d - x.l; return `<div class="hrow" title="${esc(x.c.title)}：已掌握 ${x.m}，学过 ${x.d}，学习中 ${x.l}，未学 ${n}">
         <span class="hl">${x.c.n}. ${esc(x.c.title)}</span>
-        <div class="hbar">${x.m ? `<i class="seg-m" style="flex:${x.m}"></i>` : ""}${x.l ? `<i class="seg-l" style="flex:${x.l}"></i>` : ""}${x.total - x.m - x.l ? `<i class="seg-n" style="flex:${x.total - x.m - x.l}"></i>` : ""}</div>
-        <span class="hv">${x.m}/${x.total}</span></div>`).join("")}</div>
+        <div class="hbar">${x.m ? `<i class="seg-m" style="flex:${x.m}"></i>` : ""}${x.d ? `<i class="seg-d" style="flex:${x.d}"></i>` : ""}${x.l ? `<i class="seg-l" style="flex:${x.l}"></i>` : ""}${n ? `<i class="seg-n" style="flex:${n}"></i>` : ""}</div>
+        <span class="hv">${x.m + x.d}/${x.total}</span></div>`; }).join("")}</div>
     <div class="card"><h2>过去问正确率（按コース）</h2><p class="small muted" style="margin-top:-6px">站内过去问（四选一 + ○×）累计作答，70% 以上为绿色。</p><div id="kkAcc"><div class="empty">加载…</div></div></div>
     <div class="card"><h2>闪卡记住张数</h2>
       ${courses.map((x) => `<div class="hrow"><span class="hl">${x.c.n}. ${esc(x.c.title)}</span>
