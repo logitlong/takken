@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=33b7eeddb6";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=a2b060a85b";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=33b7eeddb6";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=33b7eeddb6";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=33b7eeddb6";
-import { mountLecture } from "./lecture.js?v=33b7eeddb6";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=33b7eeddb6";
-import { loadData } from "./store.js?v=33b7eeddb6";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=33b7eeddb6";
-import { streamClaude, testKey } from "./claudeapi.js?v=33b7eeddb6";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=33b7eeddb6";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=a2b060a85b";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=a2b060a85b";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=a2b060a85b";
+import { mountLecture } from "./lecture.js?v=a2b060a85b";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=a2b060a85b";
+import { loadData } from "./store.js?v=a2b060a85b";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=a2b060a85b";
+import { streamClaude, testKey } from "./claudeapi.js?v=a2b060a85b";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=a2b060a85b";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -346,7 +346,7 @@ async function viewPoint(id, opts = {}) {
   <div class="study">
     <section class="card study-l">
       <div class="study-h"><div class="seg" id="leftSeg"><button data-left="audio">原文朗读</button><button data-left="lec">讲解视频</button></div>
-        <span class="small muted" id="leftHint"></span><div class="left-tools" id="leftTools" hidden></div></div>
+        <span class="small muted" id="leftHint"></span><div class="left-tools" id="leftToolsA" hidden></div><div class="left-tools" id="leftTools" hidden></div></div>
       <div id="tab-audio" class="study-audio"><div class="empty">加载中…</div></div>
       <div id="tab-lec" class="study-audio" hidden></div>
     </section>
@@ -434,7 +434,7 @@ async function viewPoint(id, opts = {}) {
     document.querySelectorAll("#leftSeg [data-left]").forEach((x) => x.classList.toggle("on", x.dataset.left === m));
     $("#tab-audio").hidden = m !== "audio"; $("#tab-lec").hidden = m !== "lec";
     $("#leftHint").textContent = LEFT_HINT[m];
-    $("#leftHint").hidden = m === "lec"; $("#leftTools").hidden = m !== "lec";
+    $("#leftHint").hidden = true; $("#leftTools").hidden = m !== "lec"; $("#leftToolsA").hidden = m !== "audio";
     if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"),
       getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
       onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
@@ -624,16 +624,16 @@ async function loadAudio(id) {
   }
   const rate = Number(localStorage.getItem("rate") || 1);
   box.innerHTML = `
-    ${d.audio ? `<audio id="audio" controls preload="metadata"></audio><div class="small muted" id="audioMsg"></div>
-    <div class="row"><select class="btn sm lec-rate" id="audRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
-    <span class="spacer"></span>${glossToggleHtml()}<label class="small muted"><input type="checkbox" id="follow" checked> 自动滚动</label></div>
-    <div class="row note-here-row"><button class="btn sm note-here" id="noteHere">✎ 这里记一笔 <span class="small" id="noteHereT">0:00</span></button><span class="small muted">听到不懂就点，会先暂停</span></div>` : ""}
+    ${d.audio ? `<audio id="audio" controls preload="metadata"></audio><div class="small muted" id="audioMsg"></div>` : ""}
     <div class="transcript" id="tr">${cur.segments.map((s, i) => `<div class="line" data-i="${i}"><span class="ts">${fmtT(s.start)}</span><span lang="ja" class="tx">${esc(s.text)}</span>${ENV.ai ? `<button class="ln-note ln-ask" data-ask="${i}" title="问 AI：这句什么意思、词和语法">问</button>` : ""}<button class="ln-note" data-note="${i}" title="在这一句记笔记">✎</button></div>`).join("")}</div>
     <p class="small muted" style="margin:8px 0 0">原文由语音识别生成${d.fixed ? "，已经 AI 校对过法律用语和错字" : ""}，仍可能有个别错字，以教材为准。点击任意一句从那里播放，点句子后面的 ✎ 在这一句记笔记${ENV.ai ? "，看不懂点「问」让 AI 讲意思、单词和语法" : ""}。</p>`;
   renderTnMarks();
   // 假名注音 + 每句下面的中文翻译 / 词 / 语法（tools/furigana.py、tools/gloss.mjs 生成；还没生成的节就只有原文）
-  if (!d.audio) box.querySelector(".transcript").insertAdjacentHTML("beforebegin", `<div class="row">${glossToggleHtml()}</div>`);
-  bindSubsToggle(box);
+  // 控制条放在左栏标题那一行（和讲解视频一样），一行排开
+  $("#leftToolsA").innerHTML = `<div class="row lec-bar">${d.audio ? `<button class="btn sm note-here" id="noteHere" title="听到不懂就点，会先暂停">✎ <span id="noteHereT">0:00</span></button>
+    <select class="btn sm lec-rate" id="audRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>` : ""}
+    ${glossToggleHtml()}${d.audio ? `<label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="follow" checked> 跟随</label>` : ""}</div>`;
+  bindSubsToggle($("#leftToolsA"));
   subsOf(id).then((S) => {
     if (cur?.id !== id) return;
     const tr = $("#tr"), put = () => applySubs(tr, S, "read", (l) => l.dataset.i);
