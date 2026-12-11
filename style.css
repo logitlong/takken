@@ -265,7 +265,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .steps span:last-child { border-right: 0; }
 /* ポイント页：左边原文朗读，右边讲义/闪卡/真题/笔记/AI 老师。两栏各自滚动，一边听一边对照 */
 /* 两栏高度 = 一屏减去顶栏；往下滚一点，两栏正好铺满屏幕 */
-.study { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 18px; align-items: start; }
+.study { display: grid; grid-template-columns: minmax(0, var(--sl, 1fr)) 14px minmax(0, var(--sr, 1.12fr)); gap: 2px; align-items: start; }
+/* 两栏中间的分隔条（initSplit）：拖动时视频 iframe 不抢鼠标、文字不被选中 */
+.study-split { align-self: stretch; cursor: col-resize; touch-action: none; position: relative; }
+.study-split::after { content: ""; position: absolute; top: 50%; left: 5px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--line-2); }
+.study-split:hover::after, .splitting .study-split::after { background: var(--accent); }
+.splitting { user-select: none; cursor: col-resize; }
+.splitting iframe { pointer-events: none; }
 .study > .card { margin-bottom: 0; height: calc(100vh - 61px - 32px); height: calc(100dvh - 61px - 32px); min-height: 460px; display: flex; flex-direction: column; }
 @media (min-width: 961px) { main:has(.study) { padding-bottom: 16px; } }
 .study-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex: none; }
@@ -330,7 +336,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .pager-top { display: inline-flex; gap: 14px; white-space: nowrap; }
 .pager-top a { color: var(--muted); } .pager-top a:hover { color: var(--accent); }
 @media (max-width: 960px) {
-  .study { grid-template-columns: minmax(0, 1fr); }
+  .study { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .study-split { display: none; }
   .study > .card { position: static; height: auto; min-height: 0; }
   .study-h .small { display: none; }
   .study-audio .transcript { max-height: 46vh; }
@@ -872,6 +879,5 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .line.cur .gl-zh { color: var(--ink); }
 .gl-furi { margin-right: 8px; }
 .gl-furi.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.gl-furi rt { font-size: 8px; }
 .line .tx ruby rt { font-size: 9.5px; letter-spacing: -.04em; color: var(--muted); font-weight: 400; }
 .line .tx ruby { ruby-align: center; }

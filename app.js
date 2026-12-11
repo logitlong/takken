@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=97be86549f";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=35de5c5322";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=97be86549f";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=97be86549f";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=97be86549f";
-import { mountLecture } from "./lecture.js?v=97be86549f";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=97be86549f";
-import { loadData } from "./store.js?v=97be86549f";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=97be86549f";
-import { streamClaude, testKey } from "./claudeapi.js?v=97be86549f";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=97be86549f";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=35de5c5322";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=35de5c5322";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=35de5c5322";
+import { mountLecture } from "./lecture.js?v=35de5c5322";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=35de5c5322";
+import { loadData } from "./store.js?v=35de5c5322";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=35de5c5322";
+import { streamClaude, testKey } from "./claudeapi.js?v=35de5c5322";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=35de5c5322";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -347,6 +347,7 @@ async function viewPoint(id, opts = {}) {
       <div id="tab-audio" class="study-audio"><div class="empty">加载中…</div></div>
       <div id="tab-lec" class="study-audio" hidden></div>
     </section>
+    <div class="study-split" id="studySplit" title="左右拖动：调两栏宽窄（双击恢复）"></div>
     <section class="card study-r">
       <div class="tabs study-tabs">
         <button data-tab="explain">中文讲义</button><button data-tab="cards">闪卡</button><button data-tab="kk">真题</button><button data-tab="notes">笔记</button><button data-tab="chat">AI 老师</button>
@@ -440,6 +441,7 @@ async function viewPoint(id, opts = {}) {
   let firstLeft = "audio";
   try { firstLeft = localStorage.getItem("takken.left") === "lec" ? "lec" : "audio"; } catch {}
   showLeft(firstLeft);
+  initSplit();
   initTnotes();
   if ($("#reviewAsk")) $("#reviewAsk").onclick = () => { showTab("chat"); send(QUICK.review); };
   // 手动记：点按钮 +1，点旁边的「−」减一（点错了可以改回来，不会减到 0 以下）
@@ -564,6 +566,21 @@ function maybeAskBookmark() {
 }
 function openDojo(kind, n) {
   window.open(`https://takken-siken.com/${kind}.php${n ? `#tk=${n}` : ""}`, "_blank");
+}
+
+// ----- 左右两栏中间的分隔条：拖动调左栏占多宽（存起来，所有节通用；双击恢复默认） -----
+function initSplit() {
+  const study = $(".study"), grip = $("#studySplit"); if (!study || !grip) return;
+  const set = (f) => { study.style.setProperty("--sl", `${f}fr`); study.style.setProperty("--sr", `${1 - f}fr`); };
+  const f0 = Number(localStorage.getItem("takken.split")); if (f0) set(f0);
+  grip.onpointerdown = (e) => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); study.classList.add("splitting");
+    const R = study.getBoundingClientRect();
+    let f = f0;
+    grip.onpointermove = (m) => { f = Math.min(.75, Math.max(.25, (m.clientX - R.left) / R.width)); set(f.toFixed(3)); };
+    grip.onpointerup = () => { grip.onpointermove = grip.onpointerup = null; study.classList.remove("splitting"); if (f) localStorage.setItem("takken.split", f.toFixed(3)); };
+  };
+  grip.ondblclick = () => { study.style.removeProperty("--sl"); study.style.removeProperty("--sr"); localStorage.removeItem("takken.split"); };
 }
 
 // ----- 音频 + 原文 -----

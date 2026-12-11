@@ -3,7 +3,7 @@
 //  · 假名注音（tools/furigana.py 用 MeCab 生成）data/gen/furi/<id>.json：{ read: [{ ja, rb }], lec: { 句号: { ja, rb } } }，rb 片段：字符串 或 [汉字, 读音]
 // 开关存在 localStorage（所有节共用）：解析 off 只看原文 / zh 加中文 / full 再加词和语法；假名 开/关
 // ja 存的是生成时的原文：原文以后又校对改了字，那一句就不显示（重跑工具会补）
-import { loadData } from "./store.js?v=97be86549f";
+import { loadData } from "./store.js?v=35de5c5322";
 
 const KEY = "takken.gloss", FKEY = "takken.furi";
 const MODES = [["off", "原文"], ["zh", "＋中文"], ["full", "＋词·语法"]];
@@ -15,7 +15,7 @@ export const glossMode = () => { const m = localStorage.getItem(KEY); return MOD
 const furiOn = () => localStorage.getItem(FKEY) === "1";
 
 export const glossToggleHtml = () => `<span class="seg gl-mode" title="字幕下面显示 AI 翻译和解析">${MODES.map(([k, t]) => `<button class="btn sm ${glossMode() === k ? "on" : ""}" data-glm="${k}">${t}</button>`).join("")}</span>` +
-  `<button class="btn sm gl-furi ${furiOn() ? "on" : ""}" data-furi title="汉字上方显示假名读音（MeCab 自动注音，个别可能不准）"><ruby>仮<rt>か</rt></ruby>名</button>`;
+  `<button class="btn sm gl-furi ${furiOn() ? "on" : ""}" data-furi title="汉字上方显示假名读音（MeCab 自动注音，个别可能不准）">假名</button>`;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const rubyHtml = (rb) => rb.map((p) => (typeof p === "string" ? esc(p) : `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>`)).join("");
