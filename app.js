@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=9ace3d271e";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=4cb4f161d7";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=9ace3d271e";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=9ace3d271e";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=9ace3d271e";
-import { mountLecture } from "./lecture.js?v=9ace3d271e";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=9ace3d271e";
-import { loadData } from "./store.js?v=9ace3d271e";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=9ace3d271e";
-import { streamClaude, testKey } from "./claudeapi.js?v=9ace3d271e";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=9ace3d271e";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=4cb4f161d7";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=4cb4f161d7";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=4cb4f161d7";
+import { mountLecture } from "./lecture.js?v=4cb4f161d7";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=4cb4f161d7";
+import { loadData } from "./store.js?v=4cb4f161d7";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=4cb4f161d7";
+import { streamClaude, testKey } from "./claudeapi.js?v=4cb4f161d7";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=4cb4f161d7";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -598,7 +598,7 @@ const LAY_HINT = {
 // ----- 左右两栏中间的分隔条：拖动调左栏占多宽（存起来，所有节通用；双击恢复默认） -----
 function initSplit() {
   const study = $(".study"), grip = $("#studySplit"); if (!study || !grip) return;
-  const set = (f) => { study.style.setProperty("--sl", `${f}fr`); study.style.setProperty("--sr", `${1 - f}fr`); };
+  const set = (f) => { study.style.setProperty("--sl", `${f * 10}fr`); study.style.setProperty("--sr", `${(1 - f) * 10}fr`); }; // ×10 同 lecture.js
   const f0 = Number(localStorage.getItem("takken.split")); if (f0) set(f0);
   grip.onpointerdown = (e) => {
     e.preventDefault(); grip.setPointerCapture(e.pointerId); study.classList.add("splitting");

@@ -895,7 +895,7 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .lec-cap { display: none; }
 @media (min-width: 961px) {
   .study[data-lay="listen"] #tab-lec:not([hidden]) {
-    display: grid; grid-template-columns: minmax(0, var(--lv, 1.55fr)) 16px minmax(260px, var(--lt, 1fr)); column-gap: 4px;
+    display: grid; grid-template-columns: minmax(0, var(--lv, 1.55fr)) 16px minmax(340px, var(--lt, 1fr)); column-gap: 4px;
     grid-template-rows: repeat(5, auto) minmax(0, 1fr); align-content: start;
   }
   .study[data-lay="listen"] #tab-lec > * { grid-column: 1; }
@@ -916,13 +916,7 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .left-tools .lec-bar { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .left-tools .gl-mode, .left-tools .gl-furi { margin-right: 0; }
 .left-tools .note-here { font-variant-numeric: tabular-nums; }
-.lec-more { position: relative; }
-.lec-more > summary { list-style: none; cursor: pointer; padding-left: 10px; padding-right: 10px; }
-.lec-more > summary::-webkit-details-marker { display: none; }
-.lec-more[open] > summary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.lec-more-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
-  padding: 12px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); white-space: nowrap; }
-.lec-more-pop label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.lec-chk { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 /* 「听懂」方式里视频和字幕之间的竖条 */
 .lec-vsplit { display: none; cursor: col-resize; touch-action: none; position: relative; }
 .lec-vsplit::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 1px; background: var(--line); }

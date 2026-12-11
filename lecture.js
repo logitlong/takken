@@ -2,9 +2,9 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=9ace3d271e";
-import { loadData } from "./store.js?v=9ace3d271e";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=9ace3d271e";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=4cb4f161d7";
+import { loadData } from "./store.js?v=4cb4f161d7";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=4cb4f161d7";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -78,10 +78,9 @@ export async function mountLecture(box, id, ctx) {
       <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ <span id="lecNoteT">${fmt(r.start)}</span></button>
       <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
       ${glossToggleHtml()}
-      <details class="lec-more"><summary class="btn sm" title="更多设置">⋯</summary><div class="lec-more-pop">
-        <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎ 调整范围</button>
-        <label class="small" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完自动停</label>
-        <label class="small" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 字幕跟随滚动</label></div></details></div>
+      <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎</button>
+      <label class="small muted lec-chk" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
+      <label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label></div>
     <div class="lec-edit" id="lecEdit" hidden>
       ${["s", "e"].map((k) => `<div class="lec-edit-row"><b>${k === "s" ? "开始" : "结束"}</b>
         <input id="le-${k}" class="btn sm lec-edit-t" inputmode="numeric" spellcheck="false">
@@ -152,7 +151,7 @@ export async function mountLecture(box, id, ctx) {
   };
   const openEdit = () => { draft = { s: r.start, e: r.end }; q("#lecEdit").hidden = false; q("#lecEditBtn").hidden = true; q("#leReset").hidden = !ctx.getFix(); showDraft(); };
   const closeEdit = () => { q("#lecEdit").hidden = true; q("#lecEditBtn").hidden = false; draft = null; };
-  q("#lecEditBtn").onclick = () => { q(".lec-more").open = false; openEdit(); };
+  q("#lecEditBtn").onclick = openEdit;
   q("#leCancel").onclick = () => { if (r.draft) return remount(); closeEdit(); };
   q("#leSave").onclick = () => {
     r = { start: Math.round(draft.s), end: Math.round(draft.e) };
@@ -176,16 +175,13 @@ export async function mountLecture(box, id, ctx) {
   if (r.draft) openEdit();
 
   bindSubsToggle(slot || box);
-  // 「⋯」菜单：点外面收起
-  const more = q(".lec-more");
-  document.addEventListener("click", function off(e) { if (!more.isConnected) return document.removeEventListener("click", off); if (!more.contains(e.target)) more.open = false; });
   // 「听懂」方式下视频和字幕之间的竖条：拖动调视频那一栏占多宽（存起来，所有节通用）
-  const vs = q("#lecVsplit"), setLv = (f) => { box.style.setProperty("--lv", `${f}fr`); box.style.setProperty("--lt", `${1 - f}fr`); };
+  const vs = q("#lecVsplit"), setLv = (f) => { box.style.setProperty("--lv", `${f * 10}fr`); box.style.setProperty("--lt", `${(1 - f) * 10}fr`); }; // ×10：一边碰到最小宽度时 fr 合计不能小于 1，否则右边会空出一块
   const lv0 = Number(localStorage.getItem("takken.lecLv")); if (lv0) setLv(lv0);
   vs.onpointerdown = (e) => {
     e.preventDefault(); vs.setPointerCapture(e.pointerId); box.classList.add("dragging");
     const R = box.getBoundingClientRect(); let f = 0;
-    vs.onpointermove = (m) => { f = Math.min(.8, Math.max(.35, (m.clientX - R.left) / R.width)); setLv(f.toFixed(3)); };
+    vs.onpointermove = (m) => { f = Math.min(.72, Math.max(.35, (m.clientX - R.left) / R.width)); setLv(f.toFixed(3)); };
     vs.onpointerup = () => { vs.onpointermove = vs.onpointerup = null; box.classList.remove("dragging"); if (f) localStorage.setItem("takken.lecLv", f.toFixed(3)); };
   };
   vs.ondblclick = () => { box.style.removeProperty("--lv"); box.style.removeProperty("--lt"); localStorage.removeItem("takken.lecLv"); };
