@@ -1,14 +1,15 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=a2b060a85b";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=08b3682d48";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=a2b060a85b";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=a2b060a85b";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=a2b060a85b";
-import { mountLecture } from "./lecture.js?v=a2b060a85b";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=a2b060a85b";
-import { loadData } from "./store.js?v=a2b060a85b";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=a2b060a85b";
-import { streamClaude, testKey } from "./claudeapi.js?v=a2b060a85b";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=a2b060a85b";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=08b3682d48";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=08b3682d48";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=08b3682d48";
+import { mountLecture } from "./lecture.js?v=08b3682d48";
+import { fitBar } from "./toolbar.js?v=08b3682d48";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=08b3682d48";
+import { loadData } from "./store.js?v=08b3682d48";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=08b3682d48";
+import { streamClaude, testKey } from "./claudeapi.js?v=08b3682d48";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=08b3682d48";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -435,6 +436,8 @@ async function viewPoint(id, opts = {}) {
     $("#tab-audio").hidden = m !== "audio"; $("#tab-lec").hidden = m !== "lec";
     $("#leftHint").textContent = LEFT_HINT[m];
     $("#leftHint").hidden = true; $("#leftTools").hidden = m !== "lec"; $("#leftToolsA").hidden = m !== "audio";
+    // 刚显示出来的工具条重新排一次（隐藏时量不到宽度）
+    document.querySelectorAll(".left-tools:not([hidden]) .fit-bar").forEach((b) => b.dispatchEvent(new Event("fit")));
     if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"),
       getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
       onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
@@ -634,6 +637,7 @@ async function loadAudio(id) {
     <select class="btn sm lec-rate" id="audRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>` : ""}
     ${glossToggleHtml()}${d.audio ? `<label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="follow" checked> 跟随</label>` : ""}</div>`;
   bindSubsToggle($("#leftToolsA"));
+  fitBar($("#leftToolsA .lec-bar"));
   subsOf(id).then((S) => {
     if (cur?.id !== id) return;
     const tr = $("#tr"), put = () => applySubs(tr, S, "read", (l) => l.dataset.i);

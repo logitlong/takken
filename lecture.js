@@ -2,9 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=a2b060a85b";
-import { loadData } from "./store.js?v=a2b060a85b";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=a2b060a85b";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=08b3682d48";
+import { loadData } from "./store.js?v=08b3682d48";
+import { fitBar } from "./toolbar.js?v=08b3682d48";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=08b3682d48";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -98,7 +99,7 @@ export async function mountLecture(box, id, ctx) {
   let ready = false, pending = null, armed = true, last = -1, idx = [];
   // 控制条放到左栏标题那一行（ctx.toolSlot），不占视频和字幕之间的位置
   const slot = ctx.toolSlot;
-  if (slot) { slot.replaceChildren(box.querySelector(".lec-bar")); }
+  if (slot) { slot.replaceChildren(box.querySelector(".lec-bar")); fitBar(slot.firstChild); }
   const q = (s) => box.querySelector(s) || slot?.querySelector(s);
   const segEnd = (i) => L.segments[i + 1]?.t ?? r.end;
   const footHtml = `<p class="small muted lec-foot">${esc(L.by || "")}讲解。字幕由 YouTube 自动字幕经 AI 校对，可能仍有个别错字，以教材为准。点任意一句从那里播放${ctx.ai ? "，看不懂点句子后面的「问」让 AI 讲意思、单词和语法" : ""}。<a href="${url(r.start)}" target="_blank" rel="noopener">在 YouTube 打开 ↗</a></p>`;

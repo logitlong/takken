@@ -3,7 +3,7 @@
 //  · 假名注音（tools/furigana.py 用 MeCab 生成）data/gen/furi/<id>.json：{ read: [{ ja, rb }], lec: { 句号: { ja, rb } } }，rb 片段：字符串 或 [汉字, 读音]
 // 开关存在 localStorage（所有节共用）：解析 off 只看原文 / zh 加中文 / full 再加词和语法；假名 开/关
 // ja 存的是生成时的原文：原文以后又校对改了字，那一句就不显示（重跑工具会补）
-import { loadData } from "./store.js?v=a2b060a85b";
+import { loadData } from "./store.js?v=08b3682d48";
 
 const KEY = "takken.gloss", FKEY = "takken.furi";
 const MODES = [["off", "原文"], ["zh", "＋中文"], ["full", "＋词·语法"]];

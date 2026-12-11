@@ -910,10 +910,23 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 }
 
 /* 讲解视频的控制条放在左栏标题那一行（lecture.js 移进 #leftTools） */
-.study-h { align-items: center; }
-.left-tools { margin-left: auto; min-width: 0; }
+.study-h { align-items: center; flex-wrap: nowrap; }
+.study-h > .seg { flex: none; }
+.left-tools { flex: 1 1 auto; min-width: 0; display: flex; }
 .left-tools[hidden] { display: none; }
-.left-tools .lec-bar { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.left-tools .lec-bar { flex: 1; min-width: 0; gap: 6px; margin: 0; }
+/* 自适应工具条（toolbar.js）：不换行，放不下的收进「⋯」；第一个按钮 margin-left:auto 靠右对齐，溢出时往右溢出才量得到 */
+.fit-bar { display: flex; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+.fit-bar > * { flex: none; }
+.fit-bar > :first-child { margin-left: auto; }
+.bar-more { position: relative; }
+.bar-more[hidden] { display: none; }
+.bar-more > summary { list-style: none; cursor: pointer; padding-left: 11px; padding-right: 11px; }
+.bar-more > summary::-webkit-details-marker { display: none; }
+.bar-more[open] > summary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.bar-more-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); }
+.bar-more-pop > * { margin: 0 !important; }
 .left-tools .gl-mode, .left-tools .gl-furi { margin-right: 0; }
 .left-tools .note-here { font-variant-numeric: tabular-nums; }
 .lec-chk { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
@@ -923,3 +936,4 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .lec-vsplit::after { content: ""; position: absolute; top: 40%; left: 6px; width: 4px; height: 44px; border-radius: 2px; background: var(--line-2); }
 .lec-vsplit:hover::after, .dragging .lec-vsplit::after { background: var(--accent); }
 .dragging { user-select: none; }
+.study > * { min-width: 0; } /* 网格里的卡片不要被一行不换行的工具条撑宽 */
