@@ -2,8 +2,9 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=e204e087b6";
-import { loadData } from "./store.js?v=e204e087b6";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=97be86549f";
+import { loadData } from "./store.js?v=97be86549f";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=97be86549f";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -75,7 +76,7 @@ export async function mountLecture(box, id, ctx) {
       <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ 记一笔 <span class="small" id="lecNoteT">${fmt(r.start)}</span></button>
       <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
       <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎</button>
-      <span class="spacer"></span><label class="small muted" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
+      <span class="spacer"></span>${glossToggleHtml()}<label class="small muted" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
       <label class="small muted" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label></div>
     <div class="lec-edit" id="lecEdit" hidden>
       ${["s", "e"].map((k) => `<div class="lec-edit-row"><b>${k === "s" ? "开始" : "结束"}</b>
@@ -106,7 +107,11 @@ export async function mountLecture(box, id, ctx) {
     q("#ltr").innerHTML = (idx.map(lineHtml).join("") || `<div class="empty small">这段时间里没有字幕。</div>`) + footHtml;
     last = -1;
     ctl.mark(ctx.noted());
+    putGloss();
   };
+  // 假名注音 + 每句下面的中文翻译 / 词 / 语法（按讲解字幕句号存；手动扩大的范围里没生成的句子只有原文）
+  let S = null;
+  const putGloss = () => S && applySubs(q("#ltr"), S, "lec", (l) => l.dataset.li);
   const ctl = {
     time: () => player?.getCurrentTime?.() ?? r.start,
     playing: () => player?.getPlayerState?.() === 1,
@@ -118,6 +123,9 @@ export async function mountLecture(box, id, ctx) {
     mark: (set) => box.querySelectorAll("#ltr .line").forEach((l) => l.classList.toggle("has-note", set.has(Number(l.dataset.li)))),
   };
   renderRange();
+  bindSubsToggle(box);
+  onSubsChange(box, putGloss);
+  subsOf(id).then((x) => { S = x; if (box.isConnected) putGloss(); });
 
   // ----- 调整范围 -----
   const parseT = (v) => { const p = String(v).trim().split(/[:：]/).map(Number); if (!p.length || p.some((x) => !Number.isFinite(x) || x < 0)) return null; return p.reduce((a, x) => a * 60 + x, 0); };

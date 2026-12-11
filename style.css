@@ -854,3 +854,24 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .pk-row label { display: inline-flex; align-items: center; gap: 6px; padding-top: 3px; }
 /* 讲解视频字幕：行距稍紧，同样高度多看几句上下文 */
 #tab-lec .line { padding: 3px 8px; line-height: 1.65; }
+/* 字幕逐句解析（gloss.js）：原文下面一行中文，full 档再加难词和语法 */
+.gl-mode { display: inline-flex; gap: 0; margin-right: 8px; }
+.gl-mode .btn { border-radius: 0; margin-left: -1px; }
+.gl-mode .btn:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.gl-mode .btn:last-child { border-radius: 0 6px 6px 0; }
+.gl-mode .btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; position: relative; }
+.line .tx .gl { display: block; margin: 2px 0 4px; font-size: 13px; line-height: 1.6; color: var(--ink-2); cursor: auto; }
+.gl-zh { color: var(--ink-2); }
+.gl-w { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.gl-word { display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 8px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line); font-size: 12.5px; }
+.gl-word b { color: var(--ink); font-weight: 600; }
+.gl-r { color: var(--muted); font-size: 11.5px; }
+.gl-g { margin: 4px 0 0; padding-left: 0; list-style: none; font-size: 12.5px; }
+.gl-g li { padding: 1px 0 1px 10px; border-left: 2px solid var(--accent-soft); margin-top: 2px; }
+.gl-g b { color: var(--accent); font-weight: 600; }
+.line.cur .gl-zh { color: var(--ink); }
+.gl-furi { margin-right: 8px; }
+.gl-furi.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.gl-furi rt { font-size: 8px; }
+.line .tx ruby rt { font-size: 9.5px; letter-spacing: -.04em; color: var(--muted); font-weight: 400; }
+.line .tx ruby { ruby-align: center; }

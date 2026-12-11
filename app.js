@@ -1,13 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=e204e087b6";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=97be86549f";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=e204e087b6";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=e204e087b6";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=e204e087b6";
-import { mountLecture } from "./lecture.js?v=e204e087b6";
-import { loadData } from "./store.js?v=e204e087b6";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=e204e087b6";
-import { streamClaude, testKey } from "./claudeapi.js?v=e204e087b6";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=e204e087b6";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=97be86549f";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=97be86549f";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=97be86549f";
+import { mountLecture } from "./lecture.js?v=97be86549f";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=97be86549f";
+import { loadData } from "./store.js?v=97be86549f";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=97be86549f";
+import { streamClaude, testKey } from "./claudeapi.js?v=97be86549f";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=97be86549f";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -581,11 +582,19 @@ async function loadAudio(id) {
   box.innerHTML = `
     ${d.audio ? `<audio id="audio" controls preload="metadata"></audio><div class="small muted" id="audioMsg"></div>
     <div class="row"><span class="small muted">速度</span><div class="speeds">${SPEEDS.map((s) => `<button class="btn sm ${s === rate ? "on" : ""}" data-sp="${s}">${s}×</button>`).join("")}</div>
-    <span class="spacer"></span><label class="small muted"><input type="checkbox" id="follow" checked> 自动滚动</label></div>
+    <span class="spacer"></span>${glossToggleHtml()}<label class="small muted"><input type="checkbox" id="follow" checked> 自动滚动</label></div>
     <div class="row note-here-row"><button class="btn sm note-here" id="noteHere">✎ 这里记一笔 <span class="small" id="noteHereT">0:00</span></button><span class="small muted">听到不懂就点，会先暂停</span></div>` : ""}
     <div class="transcript" id="tr">${cur.segments.map((s, i) => `<div class="line" data-i="${i}"><span class="ts">${fmtT(s.start)}</span><span lang="ja" class="tx">${esc(s.text)}</span>${ENV.ai ? `<button class="ln-note ln-ask" data-ask="${i}" title="问 AI：这句什么意思、词和语法">问</button>` : ""}<button class="ln-note" data-note="${i}" title="在这一句记笔记">✎</button></div>`).join("")}</div>
     <p class="small muted" style="margin:8px 0 0">原文由语音识别生成${d.fixed ? "，已经 AI 校对过法律用语和错字" : ""}，仍可能有个别错字，以教材为准。点击任意一句从那里播放，点句子后面的 ✎ 在这一句记笔记${ENV.ai ? "，看不懂点「问」让 AI 讲意思、单词和语法" : ""}。</p>`;
   renderTnMarks();
+  // 假名注音 + 每句下面的中文翻译 / 词 / 语法（tools/furigana.py、tools/gloss.mjs 生成；还没生成的节就只有原文）
+  if (!d.audio) box.querySelector(".transcript").insertAdjacentHTML("beforebegin", `<div class="row">${glossToggleHtml()}</div>`);
+  bindSubsToggle(box);
+  subsOf(id).then((S) => {
+    if (cur?.id !== id) return;
+    const tr = $("#tr"), put = () => applySubs(tr, S, "read", (l) => l.dataset.i);
+    put(); onSubsChange(tr, put);
+  });
   const audio = $("#audio");
   if (!audio) return;
   if (!ENV.local) $("#audioMsg").textContent = "音频下载中…（第一次打开这一节需要下载，之后会缓存）";
@@ -951,7 +960,7 @@ async function apiPrompt({ pointId, history = [], notes = "", kind }) {
   // 材料部分固定不变（加缓存），之前的对话 + 这次的问题放后面
   let cut = full.indexOf("\n\n【之前的对话】");
   if (cut < 0) cut = full.lastIndexOf("\n\n【学生现在说】");
-  return { material: full.slice(0, cut), rest: full.slice(cut + 2), effort: kind ? "high" : "medium" };
+  return { material: full.slice(0, cut), rest: full.slice(cut + 2), effort: "medium" }; // 固定中等（API 模式也是 Opus 5.5）
 }
 async function streamAI(body, onText) {
   if (ENV.aiMode === "api") {
