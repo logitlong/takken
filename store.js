@@ -178,6 +178,7 @@ export async function loadLocalState() {
 function norm(s) {
   s ||= {};
   s.points ||= {}; s.stuck ||= []; s.days ||= {}; s.stuckDel ||= []; s.dojoLog ||= []; s.kkLog ||= []; s.mocks ||= []; s.cardLog ||= []; s.daylog ||= {};
+  if (s.aiPlan?.tasks) s.aiPlan = { day: s.aiPlan }; // 旧格式（只有今天）
   return s;
 }
 export function writeLocalState(S) {
@@ -202,7 +203,7 @@ export function stamp(S) {
 function afterReset(x, R) {
   if ((x.resetAt || 0) >= R) return x;
   const keep = (o) => (o.t || 0) > R;
-  return { ...x, resetAt: R, days: {}, stuckDel: x.stuckDel, dojoLog: x.dojoLog.filter((e) => e[3] * 1000 > R), kkLog: x.kkLog.filter((e) => e[2] * 1000 > R), mocks: x.mocks.filter((e) => e.t * 1000 > R), cardLog: x.cardLog.filter((e) => e[3] * 1000 > R), daylog: {}, aiPlan: (x.aiPlan?.t || 0) > R ? x.aiPlan : undefined,
+  return { ...x, resetAt: R, days: {}, stuckDel: x.stuckDel, dojoLog: x.dojoLog.filter((e) => e[3] * 1000 > R), kkLog: x.kkLog.filter((e) => e[2] * 1000 > R), mocks: x.mocks.filter((e) => e.t * 1000 > R), cardLog: x.cardLog.filter((e) => e[3] * 1000 > R), daylog: {}, aiPlan: {},
     points: Object.fromEntries(Object.entries(x.points).filter(([, p]) => keep(p))), stuck: x.stuck.filter(keep) };
 }
 export function merge(a, b) {
@@ -222,7 +223,9 @@ export function merge(a, b) {
   const seen4 = new Set();
   out.cardLog = [...a.cardLog, ...b.cardLog].filter((e) => { const k = e.join("@"); return !seen4.has(k) && seen4.add(k); }).sort((x, y) => x[3] - y[3]);
   out.plan = (b.plan?.t || 0) > (a.plan?.t || 0) ? b.plan : a.plan;
-  out.aiPlan = (b.aiPlan?.t || 0) > (a.aiPlan?.t || 0) ? b.aiPlan : a.aiPlan;
+  // AI 规划三层（总规划 / 本周 / 今天）各自取新的
+  out.aiPlan = {};
+  for (const k of ["master", "week", "day"]) { const x = a.aiPlan?.[k], y = b.aiPlan?.[k]; const v = (y?.t || 0) > (x?.t || 0) ? y : x; if (v) out.aiPlan[k] = v; }
   // 每日学习记录 daylog[日期][节] = { a, v, r: 秒, ev: [事件] }：秒数取大的，事件取并集
   out.daylog = {};
   for (const L of [a.daylog, b.daylog]) for (const [d, pts] of Object.entries(L || {})) for (const [id, x] of Object.entries(pts)) {

@@ -990,3 +990,30 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .aip-say { margin: 10px 0 4px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); line-height: 1.7; }
 .aip-ck { padding: 0; cursor: pointer; background: none; }
 @media (max-width: 960px) { .aip-in { flex-direction: column; } .aip-in .btn { align-self: stretch; } }
+/* 首页：规划（宽）+ 今天学了什么（窄） */
+.home-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.home-main > * > .card, .home-main > .card { margin-bottom: 0; }
+.home-main + .sec-h { margin-top: 22px; }
+@media (max-width: 960px) { .home-main { grid-template-columns: 1fr; } }
+.due-chips { margin-top: 6px; }
+.due-chips a.chip { color: inherit; text-decoration: none; }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.aip-head { flex-wrap: wrap; gap: 10px; }
+.aip-tabs button { white-space: nowrap; }
+.aip .aip-in { margin-top: 12px; }
+.aip .aip-in textarea { min-height: 38px; }
+.aip-ck:disabled { cursor: default; }
+.empty.bad { color: var(--bad); }
+.aip-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 8px; }
+.aip-wd { padding: 8px 10px; border-radius: 8px; background: var(--sunk); font-size: 13px; }
+.aip-wd.on { outline: 2px solid var(--accent); }
+.aip-wd.past { opacity: .5; }
+.aip-wd-f { font-weight: 600; margin: 2px 0; }
+.aip-wd ul { margin: 2px 0 0; padding-left: 1.1em; line-height: 1.6; }
+.aip-phases { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; border-left: 2px solid var(--line-2); padding-left: 12px; }
+.aip-ph { position: relative; padding: 6px 10px; border-radius: 8px; line-height: 1.6; }
+.aip-ph::before { content: ""; position: absolute; left: -18px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); }
+.aip-ph.on { background: var(--accent-soft); }
+.aip-ph.on::before { background: var(--accent); }
+.aip-ph.past { opacity: .5; }
+.aip-ph-d { color: var(--muted); }
