@@ -1,16 +1,16 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f4e35fd083";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f8c55ec9ff";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=f4e35fd083";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=f4e35fd083";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=f4e35fd083";
-import { mountLecture } from "./lecture.js?v=f4e35fd083";
-import { fitBar } from "./toolbar.js?v=f4e35fd083";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=f4e35fd083";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=f4e35fd083";
-import { loadData } from "./store.js?v=f4e35fd083";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=f4e35fd083";
-import { streamClaude, testKey } from "./claudeapi.js?v=f4e35fd083";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=f4e35fd083";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=f8c55ec9ff";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=f8c55ec9ff";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=f8c55ec9ff";
+import { mountLecture } from "./lecture.js?v=f8c55ec9ff";
+import { fitBar } from "./toolbar.js?v=f8c55ec9ff";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=f8c55ec9ff";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=f8c55ec9ff";
+import { loadData } from "./store.js?v=f8c55ec9ff";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=f8c55ec9ff";
+import { streamClaude, testKey } from "./claudeapi.js?v=f8c55ec9ff";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=f8c55ec9ff";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -334,7 +334,7 @@ function aiPlanHtml() {
     ${pm ? `<div class="aip-banner"><span>📝 AI 建议改总规划：${esc(pm.note)}</span><span class="spacer"></span>${aipTab !== "master" ? `<button class="btn sm" data-aipt="master">看看</button>` : ""}<button class="btn sm primary" id="pmYes">采用</button><button class="btn sm" id="pmNo">不改</button></div>` : ""}
     ${drift ? `<div class="aip-banner ${drift.kind}"><span>${drift.kind === "behind" ? "📉" : "🚀"} ${esc(drift.text)}</span><span class="spacer"></span>${canGen ? `<button class="btn sm" id="driftGo" data-ask="${esc(drift.ask)}">让 AI 调整</button>` : ""}</div>` : ""}
     <div id="aipBody">${body}</div>
-    ${canGen ? `<div class="aip-in"><textarea id="aipWish" rows="1" placeholder="${anyPlan ? "有新情况？跟 AI 说，例如：下周三到周五出差 / 免許那块太难想多花两天 / 这个月每天只有 40 分钟…" : "说说你的情况：每天能学多久、想先学哪科…（不写也行）"}"></textarea>
+    ${canGen ? `<div class="aip-in"><textarea id="aipWish" rows="1" placeholder="${anyPlan ? "有新情况？跟 AI 说一声" : "每天能学多久？（可不填）"}"></textarea>
       <div class="aip-btns">${anyPlan ? `<button class="btn primary" id="aipAdj" ${aipBusy ? "disabled" : ""} title="AI 判断影响到哪几层（今天 / 本周 / 本月 / 总规划），只改需要改的">调整规划</button>` : ""}
       <button class="btn ${anyPlan ? "" : "primary"}" id="aipGo" ${aipBusy ? "disabled" : ""}>${P0[aipTab] ? "重做" : "生成"}${AIP_NAME[aipTab]}</button></div></div>` : ""}
     ${A.changes?.length ? `<details class="aip-log small"><summary class="muted">调整记录（${A.changes.length}）</summary>${A.changes.slice().reverse().map((c) => `<div><span class="muted">${md3(c.d)}</span> ${esc(c.note)}${c.levels?.length ? ` <span class="muted">· 改了${c.levels.map((l) => AIP_NAME[l]).join("、")}</span>` : ""}</div>`).join("")}</details>` : ""}
@@ -389,7 +389,7 @@ function bindPlan() {
     if (aipBusy) return;
     const wish = () => $("#aipWish")?.value.trim() || "";
     if (e.target.closest("#aipGo")) return runAiPlan(aipTab, wish());
-    if (e.target.closest("#aipAdj")) { if (!wish()) { $("#aipWish").focus(); $("#aipWish").placeholder = "先说说是什么新情况，例如：下周三到周五出差…"; return; } return runAiPlan("adjust", wish()); }
+    if (e.target.closest("#aipAdj")) { if (!wish()) { $("#aipWish").focus(); $("#aipWish").placeholder = "先说说是什么新情况"; return; } return runAiPlan("adjust", wish()); }
     const dg = e.target.closest("#driftGo"); if (dg) return runAiPlan("adjust", dg.dataset.ask + (wish() ? "\n" + wish() : ""));
     const A = aiPlan();
     if (e.target.closest("#pmYes")) { A.master = A.pendingMaster.plan; A.master.t = Date.now(); delete A.pendingMaster; save(); return rerenderPlan(); }
