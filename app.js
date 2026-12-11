@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=4cb4f161d7";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=33b7eeddb6";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=4cb4f161d7";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=4cb4f161d7";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=4cb4f161d7";
-import { mountLecture } from "./lecture.js?v=4cb4f161d7";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=4cb4f161d7";
-import { loadData } from "./store.js?v=4cb4f161d7";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=4cb4f161d7";
-import { streamClaude, testKey } from "./claudeapi.js?v=4cb4f161d7";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=4cb4f161d7";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=33b7eeddb6";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=33b7eeddb6";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=33b7eeddb6";
+import { mountLecture } from "./lecture.js?v=33b7eeddb6";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=33b7eeddb6";
+import { loadData } from "./store.js?v=33b7eeddb6";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=33b7eeddb6";
+import { streamClaude, testKey } from "./claudeapi.js?v=33b7eeddb6";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=33b7eeddb6";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -625,7 +625,7 @@ async function loadAudio(id) {
   const rate = Number(localStorage.getItem("rate") || 1);
   box.innerHTML = `
     ${d.audio ? `<audio id="audio" controls preload="metadata"></audio><div class="small muted" id="audioMsg"></div>
-    <div class="row"><span class="small muted">速度</span><div class="speeds">${SPEEDS.map((s) => `<button class="btn sm ${s === rate ? "on" : ""}" data-sp="${s}">${s}×</button>`).join("")}</div>
+    <div class="row"><select class="btn sm lec-rate" id="audRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
     <span class="spacer"></span>${glossToggleHtml()}<label class="small muted"><input type="checkbox" id="follow" checked> 自动滚动</label></div>
     <div class="row note-here-row"><button class="btn sm note-here" id="noteHere">✎ 这里记一笔 <span class="small" id="noteHereT">0:00</span></button><span class="small muted">听到不懂就点，会先暂停</span></div>` : ""}
     <div class="transcript" id="tr">${cur.segments.map((s, i) => `<div class="line" data-i="${i}"><span class="ts">${fmtT(s.start)}</span><span lang="ja" class="tx">${esc(s.text)}</span>${ENV.ai ? `<button class="ln-note ln-ask" data-ask="${i}" title="问 AI：这句什么意思、词和语法">问</button>` : ""}<button class="ln-note" data-note="${i}" title="在这一句记笔记">✎</button></div>`).join("")}</div>
@@ -648,10 +648,7 @@ async function loadAudio(id) {
     if (url) { audio.defaultPlaybackRate = rate; audio.src = url; audio.playbackRate = rate; }
   }).catch((e) => { if (cur?.id === id) $("#audioMsg").textContent = `音频加载失败：${e.message}`; });
   audio.playbackRate = rate;
-  box.querySelectorAll("[data-sp]").forEach((b) => b.onclick = () => {
-    audio.playbackRate = Number(b.dataset.sp); localStorage.setItem("rate", b.dataset.sp);
-    box.querySelectorAll("[data-sp]").forEach((x) => x.classList.toggle("on", x === b));
-  });
+  $("#audRate").onchange = (e) => { audio.playbackRate = Number(e.target.value); localStorage.setItem("rate", e.target.value); };
   $("#noteHere").onclick = () => openNote();
   $("#tr").onclick = (e) => {
     const n = e.target.closest("[data-note]"); if (n) { openNote(Number(n.dataset.note)); return; }
