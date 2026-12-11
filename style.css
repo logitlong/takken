@@ -881,3 +881,29 @@ button.tn-t:hover { background: var(--accent); color: var(--on-ink); }
 .gl-furi.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .line .tx ruby rt { font-size: 9.5px; letter-spacing: -.04em; color: var(--muted); font-weight: 400; }
 .line .tx ruby { ruby-align: center; }
+/* ===== 学习方式（① 听懂 / ② 讲义 / ③ 对照） ===== */
+.lay-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; }
+.lay-seg button { font-size: 14px; padding: 5px 14px; }
+.study[data-lay="listen"], .study[data-lay="read"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.study[data-lay="listen"] > .study-r, .study[data-lay="read"] > .study-l,
+.study[data-lay="listen"] > .study-split, .study[data-lay="read"] > .study-split { display: none; }
+/* ② 讲义：一栏太宽读起来累，限制行宽居中 */
+.study[data-lay="read"] .study-body > div { max-width: 860px; margin-left: auto; margin-right: auto; }
+.study[data-lay="read"] .study-tabs { justify-content: center; }
+/* ① 听懂：朗读原文的字幕限制行宽；讲解视频 = 左边大视频 + 当前句大字幕，右边字幕列表 */
+.study[data-lay="listen"] #tab-audio { width: min(100%, 900px); margin: 0 auto; }
+.lec-cap { display: none; }
+@media (min-width: 961px) {
+  .study[data-lay="listen"] #tab-lec:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); column-gap: 20px;
+    grid-template-rows: repeat(7, auto) minmax(0, 1fr); align-content: start;
+  }
+  .study[data-lay="listen"] #tab-lec > * { grid-column: 1; }
+  .study[data-lay="listen"] #tab-lec > .transcript { grid-column: 2; grid-row: 1 / -1; margin-top: 0; padding-top: 0; border-top: 0; border-left: 1px solid var(--line); padding-left: 8px; }
+  .study[data-lay="listen"] .lec-grip { display: none; }
+  .study[data-lay="listen"] .lec-video { width: 100%; max-height: 62cqh; aspect-ratio: 16 / 9; }
+  .study[data-lay="listen"] .lec-cap { display: block; min-height: 3.4em; margin: 10px 0; padding: 12px 16px; border-radius: 10px; background: var(--sunk); font-size: 19px; line-height: 1.9; }
+  .study[data-lay="listen"] .lec-cap:empty { display: none; }
+  .study[data-lay="listen"] .lec-cap .gl { font-size: 15px; margin-top: 4px; }
+  .study[data-lay="listen"] .lec-cap ruby rt { font-size: 11px; color: var(--muted); }
+}

@@ -1,14 +1,14 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=35de5c5322";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2a8f8a64a5";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=35de5c5322";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=35de5c5322";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=35de5c5322";
-import { mountLecture } from "./lecture.js?v=35de5c5322";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=35de5c5322";
-import { loadData } from "./store.js?v=35de5c5322";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=35de5c5322";
-import { streamClaude, testKey } from "./claudeapi.js?v=35de5c5322";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=35de5c5322";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=2a8f8a64a5";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=2a8f8a64a5";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=2a8f8a64a5";
+import { mountLecture } from "./lecture.js?v=2a8f8a64a5";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=2a8f8a64a5";
+import { loadData } from "./store.js?v=2a8f8a64a5";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=2a8f8a64a5";
+import { streamClaude, testKey } from "./claudeapi.js?v=2a8f8a64a5";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=2a8f8a64a5";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -340,6 +340,9 @@ async function viewPoint(id, opts = {}) {
   </div>
   ${isDue || opts.review ? `<div class="review-bar"><div class="row"><b>复习这一节</b><span class="small muted">先让 AI 考你几个问题，答完后给自己打分：</span>${ENV.ai ? `<button class="btn sm" id="reviewAsk">让 AI 考我</button>` : ""}<span class="spacer"></span>
     <button class="btn sm" data-rate="forgot">忘了</button><button class="btn sm" data-rate="vague">模糊</button><button class="btn sm primary" data-rate="good">记得</button></div></div>` : ""}
+  <div class="lay-bar"><span class="small muted">学习方式</span>
+    <div class="seg lay-seg" id="laySeg">${LAYS.map(([k, t]) => `<button data-lay="${k}">${t}</button>`).join("")}</div>
+    <span class="small muted" id="layHint"></span></div>
   <div class="study">
     <section class="card study-l">
       <div class="study-h"><div class="seg" id="leftSeg"><button data-left="audio">原文朗读</button><button data-left="lec">讲解视频</button></div>
@@ -422,7 +425,8 @@ async function viewPoint(id, opts = {}) {
   let firstTab = "explain";
   try { firstTab = localStorage.getItem("takken.ptab") || "explain"; } catch {}
   showTab(opts.ask || opts.review ? "chat" : TABS.includes(firstTab) ? firstTab : "explain");
-  cur.showTab = showTab;
+  // 从别处要打开右栏（问 AI、记笔记）：「听懂」时右栏是收起的，切到「对照」
+  cur.showTab = (t) => { if (cur.lay === "listen") setLay("split"); showTab(t); };
   // 左栏：原文朗读 / 讲解视频（记住上次选的）
   const LEFT_HINT = { audio: "听一句、对照右边讲义看一句", lec: "作者讲解：例子、口诀和考试重点" };
   const showLeft = (m) => {
@@ -437,11 +441,25 @@ async function viewPoint(id, opts = {}) {
     try { localStorage.setItem("takken.left", m); } catch {}
   };
   $("#leftSeg").onclick = (e) => { const b = e.target.closest("[data-left]"); if (b) showLeft(b.dataset.left); };
-  cur.showLeft = showLeft;
+  // 从讲义 / 笔记跳到视频某处：「讲义」时左栏是收起的，切到「对照」
+  cur.showLeft = (m) => { if (cur.lay === "read") setLay("split"); showLeft(m); };
   let firstLeft = "audio";
   try { firstLeft = localStorage.getItem("takken.left") === "lec" ? "lec" : "audio"; } catch {}
   showLeft(firstLeft);
   initSplit();
+  // 学习方式：每一节记住自己学到哪一步（新的节从「听懂」开始）
+  const setLay = (k) => {
+    cur.lay = k;
+    $(".study").dataset.lay = k;
+    document.querySelectorAll("#laySeg [data-lay]").forEach((x) => x.classList.toggle("on", x.dataset.lay === k));
+    $("#layHint").textContent = LAY_HINT[k];
+    if (k === "read") { $("#audio")?.pause(); cur.lec?.pause(); }
+    try { localStorage.setItem("takken.lay." + id, k); } catch {}
+  };
+  $("#laySeg").onclick = (e) => { const b = e.target.closest("[data-lay]"); if (b) setLay(b.dataset.lay); };
+  let lay0 = "listen";
+  try { lay0 = localStorage.getItem("takken.lay." + id) || "listen"; } catch {}
+  setLay(LAYS.some(([k]) => k === lay0) ? lay0 : "listen");
   initTnotes();
   if ($("#reviewAsk")) $("#reviewAsk").onclick = () => { showTab("chat"); send(QUICK.review); };
   // 手动记：点按钮 +1，点旁边的「−」减一（点错了可以改回来，不会减到 0 以下）
@@ -567,6 +585,14 @@ function maybeAskBookmark() {
 function openDojo(kind, n) {
   window.open(`https://takken-siken.com/${kind}.php${n ? `#tk=${n}` : ""}`, "_blank");
 }
+
+// ----- 学习方式：外语学习的顺序——先用日语听懂，再读中文讲义，最后熟了再左右对照 -----
+const LAYS = [["listen", "① 听懂"], ["read", "② 讲义"], ["split", "③ 对照"]];
+const LAY_HINT = {
+  listen: "只看视频 / 朗读和字幕：先开「＋中文」听懂，再关掉翻译多听几遍",
+  read: "听懂之后，安心读中文讲义、做闪卡和真题",
+  split: "熟了以后左右对照：一边听日语一边看讲义",
+};
 
 // ----- 左右两栏中间的分隔条：拖动调左栏占多宽（存起来，所有节通用；双击恢复默认） -----
 function initSplit() {

@@ -2,9 +2,9 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=35de5c5322";
-import { loadData } from "./store.js?v=35de5c5322";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=35de5c5322";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=2a8f8a64a5";
+import { loadData } from "./store.js?v=2a8f8a64a5";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=2a8f8a64a5";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -70,6 +70,7 @@ export async function mountLecture(box, id, ctx) {
   const nextWith = POINTS.slice(POINTS.indexOf(pt) + 1).find((p) => p.book === pt.book && L.points[p.id]);
   box.innerHTML = `
     <div class="lec-video"><div id="ytp"></div></div>
+    <div class="lec-cap" id="lecCap" aria-live="off"></div>
     <div class="lec-grip" id="lecGrip" title="上下拖动：调视频和字幕各占多大（双击恢复）"></div>
     <div class="small muted" id="lecMsg"></div>
     <div class="row lec-bar">
@@ -111,7 +112,9 @@ export async function mountLecture(box, id, ctx) {
   };
   // 假名注音 + 每句下面的中文翻译 / 词 / 语法（按讲解字幕句号存；手动扩大的范围里没生成的句子只有原文）
   let S = null;
-  const putGloss = () => S && applySubs(q("#ltr"), S, "lec", (l) => l.dataset.li);
+  const putGloss = () => { if (S) applySubs(q("#ltr"), S, "lec", (l) => l.dataset.li); putCap(); };
+  // 「听懂」方式下视频正下方的大字幕：当前这一句（跟字幕列表一样带假名 / 中文 / 词·语法）
+  const putCap = () => { const c = q("#lecCap"), tx = q("#ltr .line.cur .tx"); if (c) c.innerHTML = tx ? tx.innerHTML : ""; };
   const ctl = {
     time: () => player?.getCurrentTime?.() ?? r.start,
     playing: () => player?.getPlayerState?.() === 1,
@@ -202,9 +205,10 @@ export async function mountLecture(box, id, ctx) {
     last = i;
     const tr = q("#ltr");
     tr.querySelector(".cur")?.classList.remove("cur");
-    if (i < 0) return;
+    if (i < 0) return putCap();
     const el = tr.querySelector(`[data-li="${i}"]`);
     el?.classList.add("cur");
+    putCap();
     if (el && q("#lecFollow").checked) tr.scrollTo({ top: el.offsetTop - tr.offsetTop - tr.clientHeight / 3, behavior: "smooth" });
   };
 

@@ -1,7 +1,7 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=35de5c5322";
-import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=35de5c5322";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2a8f8a64a5";
+import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=2a8f8a64a5";
 // 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
 const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
 const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
