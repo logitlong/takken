@@ -1,16 +1,17 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=f8c55ec9ff";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=a895c485b5";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=f8c55ec9ff";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=f8c55ec9ff";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=f8c55ec9ff";
-import { mountLecture } from "./lecture.js?v=f8c55ec9ff";
-import { fitBar } from "./toolbar.js?v=f8c55ec9ff";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=f8c55ec9ff";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=f8c55ec9ff";
-import { loadData } from "./store.js?v=f8c55ec9ff";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=f8c55ec9ff";
-import { streamClaude, testKey } from "./claudeapi.js?v=f8c55ec9ff";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=f8c55ec9ff";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=a895c485b5";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=a895c485b5";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=a895c485b5";
+import { mountLecture } from "./lecture.js?v=a895c485b5";
+import { fitBar } from "./toolbar.js?v=a895c485b5";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=a895c485b5";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=a895c485b5";
+import { loadData } from "./store.js?v=a895c485b5";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=a895c485b5";
+import { streamClaude, testKey } from "./claudeapi.js?v=a895c485b5";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=a895c485b5";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=a895c485b5";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -63,6 +64,7 @@ function touchDay() { S.days[today()] = (S.days[today()] || 0) + 1; }
 const askAI = (pts, text) => { openSide(pts, "chat"); sideSend(text); };
 initKK({ S: () => S, save, touchDay: () => touchDay(), onAnswer: (ids, ok) => ids.forEach((id) => addQuiz(id, ok)), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), addDays: (n) => addDays(n), today: () => today(),
   lawHtml, linkLaws, ai: () => ENV.ai, askAI, mountSide: (el, pts) => mountSide(el, pts), openSide: (pts, tab) => openSide(pts, tab) });
+initMindmap({ P: (id) => P(id), esc: (x) => esc(x), md: (x) => md(x), gradeCard: (id, i, ok) => gradeCardOf(id, i, ok), lecSeek: (t) => lecSeek(t) });
 initLearn({ S: () => S, save, touchDay: () => touchDay(), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x) });
 initExtras({ S: () => S, $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), today: () => today(), addDays: (n) => addDays(n), startQ });
 
@@ -85,7 +87,7 @@ function renderNav() {
   const r = location.hash.split("/")[1] || "";
   const due = dueList().length, stuck = openStuck().length;
   const item = (h, label, n) => `<a href="#/${h}" class="${r === h ? "on" : ""}">${label}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
-  $("#nav").innerHTML = item("", "首页") + item("toc", "目录") + item("review", "今日复习", due) + item("kk", "过去问", dueWrongKeys().length) + item("terms", "用语") + item("cmp", "对比表") + item("traps", "读题") + item("nums", "速记表") + item("lawchange", "法改正") + item("stuck", "卡点本", stuck) + item("stats", "统计");
+  $("#nav").innerHTML = item("", "首页") + item("toc", "目录") + item("map", "导图") + item("review", "今日复习", due) + item("kk", "过去问", dueWrongKeys().length) + item("terms", "用语") + item("cmp", "对比表") + item("traps", "读题") + item("nums", "速记表") + item("lawchange", "法改正") + item("stuck", "卡点本", stuck) + item("stats", "统计");
   renderTabbar(r, due, stuck);
   const sy = { off: "", syncing: "sync-ing", ok: "sync-ok", error: "sync-err" }[sync.state];
   const sb = $("#syncBtn");
@@ -103,7 +105,7 @@ const TAB_ICON = {
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
 };
 const tabIcon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[k]}</svg>`;
-const MORE = [["terms", "法律用语"], ["cmp", "易混对比表"], ["traps", "题型・陷阱・读题"], ["nums", "数字・期限速记表"], ["lawchange", "法改正"], ["stuck", "卡点本"], ["stats", "统计"], ["sync", "同步与设备"]];
+const MORE = [["map", "导图・大纲"], ["terms", "法律用语"], ["cmp", "易混对比表"], ["traps", "题型・陷阱・读题"], ["nums", "数字・期限速记表"], ["lawchange", "法改正"], ["stuck", "卡点本"], ["stats", "统计"], ["sync", "同步与设备"]];
 function renderTabbar(r, due, stuck) {
   const tb = $("#tabbar"); if (!tb) return;
   const t = (h, k, label, n) => `<a href="#/${h}" class="${r === h ? "on" : ""}">${tabIcon(k)}<span>${label}</span>${n ? `<i class="badge">${n}</i>` : ""}</a>`;
@@ -511,7 +513,7 @@ function viewToc(bookId) {
     const cls = done === pts.length ? "done" : c.n === nowCourse ? "now" : "";
     return `<div class="course ${cls}">
       <div class="stop"><svg viewBox="0 0 37 37"><circle class="bg" cx="18.5" cy="18.5" r="16" stroke-width="2"/>${done && done < pts.length ? `<circle class="fg" cx="18.5" cy="18.5" r="16" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${SC}" stroke-dashoffset="${SC * (1 - done / pts.length)}"/>` : ""}</svg><span>${done === pts.length ? "✓" : c.n}</span></div>
-      <div class="course-h"><b>第${c.n}コース ${ja(c.title)}</b>${cls === "now" ? `<span class="now-tag">学到这里</span>` : ""}<span class="muted small" title="教材第 ${c.p} 页起；${pts.length} 个ポイント里学过 ${done} 个">教材 p.${c.p} · 学过 ${done}/${pts.length}</span></div>
+      <div class="course-h"><b>第${c.n}コース ${ja(c.title)}</b>${cls === "now" ? `<span class="now-tag">学到这里</span>` : ""}<span class="muted small" title="教材第 ${c.p} 页起；${pts.length} 个ポイント里学过 ${done} 个">教材 p.${c.p} · 学过 ${done}/${pts.length}</span><a class="course-map small" href="#/map/${b.id}/${c.n}" title="这门コース的导图 / 大纲">导图</a></div>
       <div class="plist">${pts.map((pt) => {
         const imp = impOf(pt), r = S.points[pt.id]?.review;
         return `<a class="pitem" href="#/p/${pt.id}" data-pid="${pt.id}" data-imp="${imp || ""}"><i class="st ${statusOf(pt.id)}"></i>
@@ -610,10 +612,11 @@ async function viewPoint(id, opts = {}) {
     <div class="study-split" id="studySplit" title="左右拖动：调两栏宽窄（双击恢复）"></div>
     <section class="card study-r">
       <div class="tabs study-tabs">
-        <button data-tab="explain">中文讲义</button><button data-tab="cards">闪卡</button><button data-tab="kk">真题</button><button data-tab="notes">笔记</button><button data-tab="chat">AI 老师</button>
+        <button data-tab="explain">中文讲义</button><button data-tab="map">导图</button><button data-tab="cards">闪卡</button><button data-tab="kk">真题</button><button data-tab="notes">笔记</button><button data-tab="chat">AI 老师</button>
       </div>
       <div class="study-body">
         <div id="tab-explain" hidden><div id="lecNotesBox"></div><div id="explainBox"></div><div id="numBox" class="num-box" hidden></div></div>
+        <div id="tab-map" class="tab-map" hidden></div>
         <div id="tab-cards" hidden></div>
         <div id="tab-kk" hidden>
           <div class="row" style="margin-bottom:8px"><b>本节真题</b><span class="spacer"></span>${ENV.ai ? `<button class="btn sm" id="wrongQ">做错了？让 AI 讲</button>` : ""}</div>
@@ -677,11 +680,12 @@ async function viewPoint(id, opts = {}) {
   });
   renderImp(pt);
   // 右栏标签：记住上次看的是哪个（问 AI / 复习时直接打开 AI 老师）
-  const TABS = ["explain", "cards", "kk", "notes", "chat"];
+  const TABS = ["explain", "map", "cards", "kk", "notes", "chat"];
   const showTab = (t) => {
     document.querySelectorAll(".study-tabs [data-tab]").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
     TABS.forEach((k) => $("#tab-" + k).hidden = k !== t);
     if (t === "chat") $("#msgs").scrollTop = 1e9;
+    if (t === "map") renderPointMap();
   };
   document.querySelectorAll(".study-tabs [data-tab]").forEach((b) => b.onclick = () => {
     showTab(b.dataset.tab);
@@ -786,7 +790,9 @@ async function viewPoint(id, opts = {}) {
     if (JSON.stringify(p) !== before) save();
     // 讲师闪卡接在后面（序号在原有闪卡之后，不影响已有的记忆记录）
     if (ln?.cards?.length) cur.gen = { ...g, cards: [...g.cards, ...ln.cards] };
+    cur.mapSrc = { g, ln };
     renderExplain(); renderCards();
+    if (!$("#tab-map")?.hidden) renderPointMap();
   }).catch((e) => { if (cur?.id === id) { cur.gen = { explain: "", cards: [], error: e.message }; renderExplain(); renderCards(); } });
 }
 
@@ -1174,12 +1180,25 @@ function startDeck(mode) {
   cur.deck = { order, i: 0, flipped: false, mode };
 }
 function flipCard() { cur.deck.flipped = !cur.deck.flipped; renderCards(); }
+function gradeCardOf(id, i, ok) {
+  const c = ((P(id).cardStat ||= {})[i] ||= {}), g = ok ? "ok" : "ng";
+  c[g] = (c[g] || 0) + 1; c.known = ok;
+  (S.cardLog ||= []).push([id, i, ok ? 1 : 0, Math.floor(Date.now() / 1000)]);
+  touched(id); touchDay(); save();
+  if (cur?.id === id) updateCardTab();
+}
 function gradeCard(g) {
-  const d = cur.deck, c = cs(d.order[d.i]);
-  c[g] = (c[g] || 0) + 1; c.known = g === "ok";
-  if (g === "ok" || g === "ng") (S.cardLog ||= []).push([cur.id, d.order[d.i], g === "ok" ? 1 : 0, Math.floor(Date.now() / 1000)]);
-  touched(cur.id); touchDay(); save();
+  const d = cur.deck;
+  gradeCardOf(cur.id, d.order[d.i], g === "ok");
   d.i++; d.flipped = false; renderCards();
+}
+// 右栏「导图」：讲义 + 老师怎么讲 + 闪卡拼成一棵树（mindmap.js），第一次打开这个标签才画
+function renderPointMap() {
+  const box = $("#tab-map");
+  if (!box || (cur.mapDrawn && cur.mapDrawn === cur.mapSrc)) return;
+  cur.mapDrawn = cur.mapSrc;
+  mountPointMap(box, cur.id, cur.mapSrc || {});
+  if (!cur.mapSrc) cur.mapDrawn = null;
 }
 function updateCardTab() {
   const cards = deckCards(), b = document.querySelector('[data-tab="cards"]');
@@ -1582,6 +1601,7 @@ function route() {
   if (!booted && r !== "sync") return viewSync();
   if (r === "kk") return id === "run" ? viewRun() : id === "wrong" ? viewWrong() : id === "doubt" ? viewDoubt() : id === "mock" ? viewMock() : BOOK_BY_ID[id] ? viewBook(id) : viewKK();
   if (r === "toc") return viewToc(id);
+  if (r === "map") return viewMindmap(id, mode);
   if (r === "nums") return viewNums(id);
   if (r === "terms") return viewTerms(id);
   if (r === "cmp") return viewCompare(id);
