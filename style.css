@@ -1198,5 +1198,14 @@ body.mm-big-on { overflow: hidden; }
   .tab-map .mm-body { height: 70vh; flex: none; }
   .mm-page.mm-wrap { height: calc(100vh - 200px); }
   .mm-hint { display: none; }
+  /* 手机：コース按钮收成一行横向滑动，工具条压紧，第一屏就能看到内容 */
+  .mm-courses { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; padding-right: 16px; }
+  .mm-courses::-webkit-scrollbar { display: none; }
+  .mm-courses a { flex: none; white-space: nowrap; }
+}
+@media (max-width: 600px) {
+  .mm-page .mm-bar { padding: 6px 10px; gap: 6px; }
+  .ol-bar { padding: 6px 10px; gap: 6px; }
+  .ol-bar .ol-q { flex: 1 1 100%; min-width: 0; }
 }
 .mm-wrap.big .mm-bar { padding-right: 120px; }

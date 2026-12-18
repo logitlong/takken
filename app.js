@@ -1,17 +1,17 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=a895c485b5";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=cac3b7c78e";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=a895c485b5";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=a895c485b5";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=a895c485b5";
-import { mountLecture } from "./lecture.js?v=a895c485b5";
-import { fitBar } from "./toolbar.js?v=a895c485b5";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=a895c485b5";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=a895c485b5";
-import { loadData } from "./store.js?v=a895c485b5";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=a895c485b5";
-import { streamClaude, testKey } from "./claudeapi.js?v=a895c485b5";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=a895c485b5";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=a895c485b5";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=cac3b7c78e";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=cac3b7c78e";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=cac3b7c78e";
+import { mountLecture } from "./lecture.js?v=cac3b7c78e";
+import { fitBar } from "./toolbar.js?v=cac3b7c78e";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=cac3b7c78e";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=cac3b7c78e";
+import { loadData } from "./store.js?v=cac3b7c78e";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=cac3b7c78e";
+import { streamClaude, testKey } from "./claudeapi.js?v=cac3b7c78e";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=cac3b7c78e";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=cac3b7c78e";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -793,7 +793,7 @@ async function viewPoint(id, opts = {}) {
     cur.mapSrc = { g, ln };
     renderExplain(); renderCards();
     if (!$("#tab-map")?.hidden) renderPointMap();
-  }).catch((e) => { if (cur?.id === id) { cur.gen = { explain: "", cards: [], error: e.message }; renderExplain(); renderCards(); } });
+  }).catch((e) => { if (cur?.id === id) { cur.gen = { explain: "", cards: [], error: e.message }; cur.mapSrc = { g: cur.gen, ln: null }; renderExplain(); renderCards(); if (!$("#tab-map")?.hidden) renderPointMap(); } });
 }
 
 const QUICK = {
@@ -1190,6 +1190,7 @@ function gradeCardOf(id, i, ok) {
 function gradeCard(g) {
   const d = cur.deck;
   gradeCardOf(cur.id, d.order[d.i], g === "ok");
+  cur.mapDrawn = null;   // 大纲里的卡片状态过期了，下次打开「导图」标签重画
   d.i++; d.flipped = false; renderCards();
 }
 // 右栏「导图」：讲义 + 老师怎么讲 + 闪卡拼成一棵树（mindmap.js），第一次打开这个标签才画

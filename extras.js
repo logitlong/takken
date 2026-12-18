@@ -1,6 +1,6 @@
 // 法条弹窗 / 数字・期限速记表 / 法改正专页 / 做题趋势图
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=a895c485b5";
-import { loadData } from "./store.js?v=a895c485b5";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=cac3b7c78e";
+import { loadData } from "./store.js?v=cac3b7c78e";
 
 let C; // 由 app.js 注入：{ S, $, esc, md, today, addDays }
 export function initExtras(ctx) { C = ctx; }

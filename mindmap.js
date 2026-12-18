@@ -2,8 +2,8 @@
 // 一节一棵树：中文讲义（### / #### / 列表）+ 老师怎么讲（带视频时间）+ 闪卡。不用另外生成，打开就有。
 // 两种看法是同一棵树：导图（markmap，快捷键照 iThoughts，和司法考试学习站一样）/ 大纲（照综合日语的 RemNote 式：一行一行折叠、卡片就在笔记里、「练这一支」）。
 // 每节课页右栏「导图」标签；整科 / 一门コース在 #/map/<科目>[/<コース>]。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=a895c485b5";
-import { loadGen, loadData } from "./store.js?v=a895c485b5";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=cac3b7c78e";
+import { loadGen, loadData } from "./store.js?v=cac3b7c78e";
 
 let C; // { P, esc, md, gradeCard(id, i, ok), lecSeek(t) }
 export function initMindmap(ctx) {
@@ -31,43 +31,67 @@ function mdTree(text, pre, parent) {
   const lines = String(text || "").replace(/\r/g, "").split("\n");
   const lv = lines.map((l) => /^(#{1,6})\s/.exec(l)?.[1].length).filter(Boolean);
   const top = lv.length ? Math.min(...lv) : 1;
-  let n = 0, hs = [parent], list = [], fence = null, realD = 0;
+  let n = 0, hs = [parent], list = [], fence = null, realD = 0, hasA = false, hasB = false, table = null;
   const head = () => hs.filter(Boolean).at(-1);
   const mk = (raw, o = {}) => {
     let s = raw.trim(), t;
     s = s.replace(/\s*⏱\s*(\d+:\d{2}(?::\d{2})?)/g, (_, x) => { t ??= hms(x); return ""; });
     return N(`${pre}:${n++}`, inl(s), { src: s, ...(t != null ? { t } : {}), ...o });
   };
-  for (const line of lines) {
+  for (let li0 = 0; li0 < lines.length; li0++) {
+    const line = lines[li0];
+    if (!/^\s*\|/.test(line.replace(/^\s*>\s?/, ""))) table = null;
     if (fence) { if (/^\s*```/.test(line)) { if (fence.length) head().kids.push(mk(fence.join("　"), { cls: "pre" })); fence = null; } else if (line.trim()) fence.push(line.trim()); continue; }
     if (/^\s*```/.test(line)) { fence = []; list = []; continue; }
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {
       const d = h[1].length - top + 1, node = mk(h[2], { hd: 1, sec: d === 1 ? 1 : 0 });
-      hs.length = d; (hs.slice(0, d).filter(Boolean).at(-1) || parent).kids.push(node); hs[d] = node; list = []; realD = d;
+      hs.length = d; (hs.slice(0, d).filter(Boolean).at(-1) || parent).kids.push(node); hs[d] = node; list = []; realD = d; hasA = hasB = false;
       continue;
     }
-    // 整行加粗的段落（「**1．代理とは：…**」）当成下一层小标题
+    // 整行加粗的段落当成小标题，分三层：「**1．代理とは：…**」 › 「**① …**」 › 其他加粗短句（「**B 没有顕名时：**」）。
+    // 带编号的一定是标题（哪怕以「？」结尾）；不带编号的，句号 / 感叹号结尾或太长的是强调句，不算标题。
     const bh = /^\s*\*\*([^*]+)\*\*\s*[:：]?\s*$/.exec(line);
-    if (bh && !line.startsWith(" ") && !/[。！？]$/.test(bh[1].trim())) {
-      const d = realD + 1, node = mk(`**${bh[1].trim()}**`, { hd: 1 });
-      hs.length = d; (hs.slice(0, d).filter(Boolean).at(-1) || parent).kids.push(node); hs[d] = node; list = [];
-      continue;
+    if (bh && !line.startsWith(" ")) {
+      const t = bh[1].trim();
+      const kind = /^[0-9０-９]+\s*[．.、]/.test(t) ? 1 : /^([①-⑳]|[（(][0-9０-９]+[)）])/.test(t) ? 2 : /[。！]$/.test(t) || t.length > 40 ? 0 : 3;
+      if (kind) {
+        const d = realD + (kind === 1 ? 1 : kind === 2 ? (hasA ? 2 : 1) : 1 + (hasA ? 1 : 0) + (hasB ? 1 : 0));
+        if (kind === 1) { hasA = true; hasB = false; } else if (kind === 2) hasB = true;
+        const node = mk(`**${t}**`, { hd: 1, lv: kind });
+        hs.length = d; (hs.slice(0, d).filter(Boolean).at(-1) || parent).kids.push(node); hs[d] = node; list = [];
+        continue;
+      }
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { list = []; continue; }
     let l = line.replace(/^\s*>\s?/, (m) => (m ? "" : m));
     if (!l.trim()) continue;
+    // 表格：表头不单独成行；每一行是一个节点（第一格），其余各格作为「表头：内容」挂在下面。两列的表直接写成「甲：乙」。
     if (/^\s*\|/.test(l)) {
-      if (/^\s*\|?[\s:|-]+\|?\s*$/.test(l)) continue;
-      const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()).filter(Boolean);
-      (list.at(-1)?.node || head()).kids.push(mk(cells.join(" ｜ ")));
+      const isSep = (x) => /^\s*\|?[\s:|-]+\|?\s*$/.test(x || "") && /-/.test(x || "");
+      if (isSep(l)) continue;
+      const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
+      const box = list.at(-1)?.node || head();
+      if (!table && isSep((lines[li0 + 1] || "").replace(/^\s*>\s?/, ""))) { table = { head: cells }; continue; }
+      const H = table?.head || [];
+      if (cells.length <= 2) { box.kids.push(mk(cells.filter(Boolean).join("：").replace(/\s*<br\s*\/?>\s*/gi, " ／ "))); continue; }
+      const row = mk(cells[0] || cells.find(Boolean) || "");
+      cells.slice(1).forEach((c, j) => {
+        if (!c) return;
+        const hd = H[j + 1] ? H[j + 1].replace(/\*\*/g, "") : "", parts = c.split(/\s*<br\s*\/?>\s*/i).filter(Boolean);
+        if (parts.length < 2) { row.kids.push(mk(hd ? `${hd}：${parts[0] || c}` : c)); return; }
+        const sub = hd ? mk(hd) : row;                     // 一格里用 <br> 分了几条的，每条一个节点
+        parts.forEach((x) => sub.kids.push(mk(x)));
+        if (hd) row.kids.push(sub);
+      });
+      box.kids.push(row);
       continue;
     }
     const li = /^(\s*)(?:[*+-]|\d+[.)])\s+(.*)$/.exec(l);
     if (li) {
       const ind = li[1].length;
       while (list.length && list.at(-1).ind >= ind) list.pop();
-      const node = mk(/^\s*\d+[.)]/.test(l) ? l.trim() : li[2]);
+      const node = mk((/^\s*\d+[.)]/.test(l) ? l.trim() : li[2]).replace(/^>\s?/, ""));   // 「- > 引用」里的 > 不要
       (list.at(-1)?.node || head()).kids.push(node);
       list.push({ ind, node });
       continue;
@@ -167,10 +191,9 @@ function treeMd(root, { pruneToHeadings = false, noTime = false } = {}) {
   const out = [`# ${label(root)}`];
   // 整科 / コース的导图：每节下面只挂「一句话」+ 各条规则（#### 标题），不挂讲义的模板小标题
   const digest = (pt) => {
-    const out = [], sub = [];
-    const w = (n) => { for (const k of n.kids) { if (k.hd && !k.sec && k.id.includes(":x:")) sub.push(k); w(k); } };
+    const out = [];
     const rule = pt.kids.find((k) => k.sec && /规则|規則/.test(plain(k.h)));
-    w(rule && rule.kids.some((k) => k.hd) ? rule : pt);
+    const sub = (rule?.kids || []).filter((k) => k.hd);
     const one = pt.kids.find((k) => k.sec && /一句话/.test(plain(k.h)));
     if (one?.kids[0]) out.push({ ...one.kids[0], kids: [], src: "💡 " + (one.kids[0].src || plain(one.kids[0].h)) });
     return [...out, ...(sub.length ? sub : pt.kids.filter((k) => k.sec && k !== one && k.id.includes(":x:"))).map((k) => ({ ...k, kids: [] }))];
@@ -455,6 +478,9 @@ const KEYS = [
 const keysHtml = () => `<div class="mm-keys" hidden><div class="row"><b>导图 / 大纲快捷键</b><span class="spacer"></span><button class="btn sm" data-kx>✕</button></div>
   ${KEYS.map(([t, ks]) => `<h4>${t}</h4>${ks.map(([k, d]) => `<div class="mk"><span>${k.split(" ").map((x) => (/^[–/]$/.test(x) ? ` ${x} ` : `<kbd>${C.esc(x)}</kbd>`)).join("")}</span><span>${d}</span></div>`).join("")}`).join("")}</div>`;
 
+// 大图开着的时候页面是锁住不滚的；从大图里按 Enter / 点链接跳走时要解开，不然新页面滚不动
+window.addEventListener("hashchange", () => document.body.classList.remove("mm-big-on"));
+
 let active = null;  // { alive(), key(e) }
 document.addEventListener("keydown", (e) => {
   if (!active) return;
@@ -531,10 +557,11 @@ export async function viewMindmap(bk, cn) {
   app.innerHTML = `<h1>导图 · 大纲</h1>${tabs}
     <div class="mm-courses bk-${b.id}"><a href="#/map/${b.id}" class="${cn ? "" : "on"}">整科</a>${b.courses.map((c) => `<a href="#/map/${b.id}/${c.n}" class="${c.n === cn ? "on" : ""}">${c.n} <span lang="ja">${C.esc(c.title)}</span></a>`).join("")}</div>
     <div class="card mm-page" id="mmPage"><div class="empty" id="mmLoad">加载讲义…</div></div>`;
-  const pts = scopePoints(b.id, cn);
+  const pts = scopePoints(b.id, cn), at = location.hash;
+  app.querySelector(".mm-courses a.on")?.scrollIntoView({ block: "nearest", inline: "center" });   // 手机上コース是一行横向滚动
   const data = await loadScope(pts, (d, n) => { const el = document.querySelector("#mmLoad"); if (el) el.textContent = `加载讲义 ${d} / ${n}…`; });
   const page = document.querySelector("#mmPage");
-  if (!page || location.hash.split("/")[1] !== "map") return;
+  if (!page || location.hash !== at) return;
   page.innerHTML = "";
   mountBoth(page, () => scopeTree(b.id, cn, data), {
     scopeKey: `${b.id}:${cn}`, embedded: false, level0: 2, mapPrune: true, expand: cn ? 3 : 2,
