@@ -1325,7 +1325,8 @@ html.mode-ai .mode-seg button[data-mode="ai"].on { background: var(--accent); }
 .lec-mini .lec-cap { display: block; order: 1; min-height: 3.4em; margin: 10px 0; padding: 12px 16px; border-radius: 10px; background: var(--sunk); font-size: 20px; line-height: 1.85; }
 .lec-mini .lec-cap ruby rt { font-size: 11px; color: var(--muted); }
 .lec-mini .lec-cap .gl { font-size: 14px; }
-.lec-mini .lec-bar { order: 0; margin-bottom: 8px; }
+.lec-mini .lec-bar { order: 0; margin-bottom: 8px; flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
+.lec-mini .lec-bar > * { flex-shrink: 0; }
 .lec-mini .lec-grip, .lec-mini .lec-vsplit, .lec-mini .lec-range { display: none; }
 .lec-mini .transcript { order: 3; display: none; }
 .lec-mini.lec-list .transcript { display: block; max-height: 40vh; }
@@ -1360,3 +1361,6 @@ html.mode-ai .mode-seg button[data-mode="ai"].on { background: var(--accent); }
 .fl-ok { color: var(--good); }
 .fl-clamp { max-height: 340px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
 .fl-more { margin-top: 4px; }
+.fl-err { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--bad-soft); color: var(--ink); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.fl-redo { text-align: right; margin-top: 8px; }
+.fl-grade kbd { font-size: 11px; }

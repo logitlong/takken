@@ -1,18 +1,18 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=67323f0f1f";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=5947833a6d";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=67323f0f1f";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=67323f0f1f";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=67323f0f1f";
-import { mountLecture } from "./lecture.js?v=67323f0f1f";
-import { fitBar } from "./toolbar.js?v=67323f0f1f";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=67323f0f1f";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=67323f0f1f";
-import { loadData } from "./store.js?v=67323f0f1f";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=67323f0f1f";
-import { streamClaude, testKey } from "./claudeapi.js?v=67323f0f1f";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=67323f0f1f";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=67323f0f1f";
-import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=67323f0f1f";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=5947833a6d";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=5947833a6d";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=5947833a6d";
+import { mountLecture } from "./lecture.js?v=5947833a6d";
+import { fitBar } from "./toolbar.js?v=5947833a6d";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=5947833a6d";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=5947833a6d";
+import { loadData } from "./store.js?v=5947833a6d";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=5947833a6d";
+import { streamClaude, testKey } from "./claudeapi.js?v=5947833a6d";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=5947833a6d";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=5947833a6d";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=5947833a6d";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -1312,7 +1312,7 @@ async function apiPrompt({ pointId, history = [], notes = "", kind }) {
     loadData(`lecture/${pt.book}.json`), loadData(`lecture/${pt.book}.points.json`),
     kind === "understand" ? loadGen(pointId).catch(() => null) : null]);
   const lec = lectureSlice(L, S.points[pointId]?.lec || R?.points?.[pointId]);
-  const full = composePrompt(pt, txt, lec, hist, notes, G?.explain || "");
+  const full = composePrompt(pt, txt, lec, hist, notes, S.points[pointId]?.explain || G?.explain || "");
   // 材料部分固定不变（加缓存），之前的对话 + 这次的问题放后面
   let cut = full.indexOf("\n\n【之前的对话】");
   if (cut < 0) cut = full.lastIndexOf("\n\n【学生现在说】");

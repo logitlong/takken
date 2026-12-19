@@ -2,10 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=67323f0f1f";
-import { loadData } from "./store.js?v=67323f0f1f";
-import { fitBar } from "./toolbar.js?v=67323f0f1f";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=67323f0f1f";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=5947833a6d";
+import { loadData } from "./store.js?v=5947833a6d";
+import { fitBar } from "./toolbar.js?v=5947833a6d";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=5947833a6d";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -96,7 +96,7 @@ export async function mountLecture(box, id, ctx) {
       <div class="row lec-edit-foot"><span class="small muted">边播边找：播到这一节开始 / 结束的地方，点「设为当前播放位置」。也可以直接改时间（如 1:23:45）。</span><span class="spacer"></span>
         <button class="btn sm" id="leReset" title="丢掉自己调的，回到自动对齐的时间">恢复自动</button><button class="btn sm" id="leCancel">取消</button><button class="btn sm primary" id="leSave">保存</button></div>
     </div>
-    <div class="lec-end" id="lecEnd" hidden>本节讲完了。${nextWith ? `<a href="#/p/${nextWith.id}">下一段讲解：<span lang="ja">${esc(nextWith.title)}</span> →</a>` : ""}<button class="btn sm" id="lecGoOn">接着往下看</button></div>
+    <div class="lec-end" id="lecEnd" hidden>本节讲完了。${nextWith && !ctx.audioOnly ? `<a href="#/p/${nextWith.id}">下一段讲解：<span lang="ja">${esc(nextWith.title)}</span> →</a>` : ""}<button class="btn sm" id="lecGoOn">接着往下看</button></div>
     <div class="lec-vsplit" id="lecVsplit" title="左右拖动：调视频和字幕各占多宽（双击恢复）"></div>
     <div class="transcript" id="ltr"></div>`;
 

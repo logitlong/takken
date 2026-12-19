@@ -1,7 +1,7 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=67323f0f1f";
-import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=67323f0f1f";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=5947833a6d";
+import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=5947833a6d";
 // 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
 const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
 const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
@@ -17,6 +17,18 @@ const setImpF = (f) => { try { localStorage.setItem("takken.impf", f); } catch {
 // 题目挂着的ポイント里有一个符合就算
 const ptsMatch = (pts, f) => f === "all" || (pts || []).some((p) => (f === "none" ? !impOfId(p) : impOfId(p) === f));
 
+// ---------- 法改正 ----------
+// 哪几肢受法改正影响（按旧法判分）：lawChange 是对象 → 它的键；是文字 → 认行首的「1：」「选项3：」「ア：」；认不出 → "all"（整题，保守）
+export function lawLimbs(q) {
+  const lc = q.lawChange;
+  if (!lc) return null;
+  if (typeof lc === "object") return new Set(Object.keys(lc));
+  const keys = [...String(lc).matchAll(/(?:^|\n)\s*(?:选项|肢|第)?\s*([1-4アイウエ])\s*(?:肢|项)?\s*[：:]/g)].map((m) => m[1]);
+  return keys.length ? new Set(keys) : "all";
+}
+export const lawText = (q) => (typeof q.lawChange === "object" ? Object.entries(q.lawChange).map(([k, v]) => `肢 ${k}：${v}`).join("\n") : String(q.lawChange || ""));
+const SOFT_NOTE = "这题按旧法判分，答错只进错题本，不影响相关节的复习进度和正确率。";
+
 // ---------- 数据 ----------
 let DB = null, loading = null;
 export async function kkDB() {
@@ -29,7 +41,7 @@ export async function kkDB() {
       for (const q of d.questions || []) { q.book = BOOKS[i].id; qs.push(q); }
     });
     const stmts = [];
-    for (const q of qs) q.statements.forEach((s, i) => stmts.push({ key: `${q.id}#${s.key}`, q, s, i, pts: s.points?.length ? s.points : q.points }));
+    for (const q of qs) { const L = lawLimbs(q); q.statements.forEach((s, i) => stmts.push({ key: `${q.id}#${s.key}`, q, s, i, pts: s.points?.length ? s.points : q.points, lc: !!L && (L === "all" || L.has(s.key)) })); }
     const byBook = Object.fromEntries(BOOKS.map((b) => [b.id, { qs: qs.filter((q) => q.book === b.id), st: stmts.filter((x) => x.q.book === b.id) }]));
     DB = { exams, qs, stmts, byBook, byId: Object.fromEntries(qs.map((q) => [q.id, q])), stById: Object.fromEntries(stmts.map((x) => [x.key, x])) };
     return DB;
@@ -76,17 +88,18 @@ export function kkToday() {
 }
 export const lastMock = () => mocks().at(-1) || null;
 
-function record(key, ok, pts, soft = false) {
+// opts.soft：法改正题（按旧法判分）答错——只进错题本，不让相关ポイント回炉、不算进正确率（现行法知识点没错）。两种模式都用
+// opts.keep：这些节答错时不在这里回炉（AI 模式复习抽考：一节做完后统一用 rate() 打分，免得先清零把「模糊」变成「忘了」）
+function record(key, ok, pts, opts = {}) {
   log().push([key, ok ? 1 : 0, Math.floor(Date.now() / 1000)]);
   C.touchDay();
-  // soft：法改正题（按旧法判分）答错——只进错题本，不让相关ポイント回炉、不算进正确率（现行法知识点没错）
-  if (soft && !ok) return;
+  if (opts.soft && !ok) return;
   // 做错 → 学过 / 已掌握的相关ポイント明天回炉复习（连续「记得」次数清零）
-  if (!ok) for (const id of pts || []) { const p = C.S().points[id]; if (p?.status === "mastered" || p?.status === "learned") p.review = { ...(p.review || {}), step: 0, due: C.addDays(1), ok: 0 }; }
+  if (!ok) for (const id of pts || []) { if (opts.keep?.includes(id)) continue; const p = C.S().points[id]; if (p?.status === "mastered" || p?.status === "learned") p.review = { ...(p.review || {}), step: 0, due: C.addDays(1), ok: 0 }; }
   C.onAnswer?.(pts || [], ok);
 }
 // ---------- 给 AI 学习模式（flow.js）用 ----------
-export const recordAnswer = (key, ok, pts, soft) => { record(key, ok, pts, soft); C.save(); };
+export const recordAnswer = (key, ok, pts, opts) => { record(key, ok, pts, opts); C.save(); };
 export const triedKeys = () => new Set(log().map((e) => e[0]));
 export { isRight, ansText };
 const pct = (ok, n) => (n ? Math.round((ok / n) * 100) + "%" : "—");
@@ -559,7 +572,7 @@ ${items}【选项】
 ${q.choices.map((c, i) => `${i + 1}　${c}`).join("\n")}
 【题库的判断和解析】
 ${st.map((s) => `${s.key}：${s.ok ? "○" : "×"}（○＝说法正确/行为合法）　原文：${textOf(s) || ""}\n解析：${s.explain}${s.law ? `\n依据：${s.law}` : ""}`).join("\n\n")}
-${q.lawChange ? `【法改正注】${q.lawChange}\n` : ""}
+${q.lawChange ? `【法改正注】${lawText(q)}\n` : ""}
 请逐肢检查：○× 有没有标反、和官方正解是否矛盾、引用的条文/数字/期限对不对、解析前后是否自相矛盾、法改正说明对不对。最后用一句话下结论：「题库没问题」或「题库有误：……（哪一肢、应该怎么改）」。`);
 }
 
@@ -638,7 +651,7 @@ export async function viewRun() {
     ${shown ? `<div class="card kk-exp ${right ? "ok" : "ng"}">
       <div class="kk-verdict">${right ? '<i class="rk ok">○</i> 答对了' : '<i class="rk ng">×</i> 答错了'}　正确：<b>${x.s.ok ? "○" : "×"}</b></div>
       ${stmtHtml(x.s, x.pts, true)}
-      ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(q.lawChange)}</div>` : ""}
+      ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(lawText(q))}${x.lc && !right ? `<div class="small">${SOFT_NOTE}</div>` : ""}</div>` : ""}
       <div class="row" style="margin-top:12px"><span class="spacer"></span>${C.ai() ? `<button class="btn" id="kkAsk">问 AI 老师</button>` : ""}<button class="btn primary" id="kkNext">下一肢 →</button></div>
       ${srcHtml(key, q)}
     </div>` : `<p class="small muted">键盘：O / X（或 1 / 2）。</p>`}`;
@@ -691,7 +704,7 @@ function explainQ(q, ans) {
   return `<div class="card kk-exp ${right ? "ok" : "ng"}">
     <div class="kk-verdict">${right ? '<i class="rk ok">○</i> 答对了' : ans ? `<i class="rk ng">×</i> 答错了（你选 ${ans}）` : '<i class="rk ng">×</i> 没作答'}　正解：<b>${ansText(q)}</b>${q.note ? `<div class="small muted">${esc(q.note)}</div>` : ""}</div>
     ${q.takeaway ? `<p class="kk-take">${esc(q.takeaway)}</p>` : ""}
-    ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(q.lawChange)}</div>` : ""}
+    ${q.lawChange ? `<div class="kk-law">法改正注意：${esc(lawText(q))}${!right ? `<div class="small">${SOFT_NOTE}</div>` : ""}</div>` : ""}
     ${q.statements.map((s) => stmtHtml(s, s.points?.length ? s.points : q.points, false)).join("")}
     <div class="row" style="margin-top:12px"><span class="small muted">相关ポイント：${ptLinks(q.points)}</span><span class="spacer"></span>${C.ai() ? `<button class="btn" id="kkAsk">问 AI 老师</button>` : ""}<button class="btn primary" id="kkNext">${run.preset && last ? "回到成绩" : "下一题 →"}</button></div>
     ${srcHtml(q.id, q)}
@@ -699,14 +712,14 @@ function explainQ(q, ans) {
 }
 function answerQ(q, n) {
   run.picked = n; run.res.push(isRight(q, n));
-  record(q.id, isRight(q, n), q.points); C.save();
+  record(q.id, isRight(q, n), q.points, { soft: !!q.lawChange }); C.save();
   viewRun();
   document.querySelector(".kk-exp")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function answerOX(x, v) {
   const ok = (v === "o") === x.s.ok;
   run.picked = v; run.res.push(ok);
-  record(x.key, ok, x.pts); C.save();
+  record(x.key, ok, x.pts, { soft: x.lc }); C.save();
   viewRun();
 }
 function next() {
@@ -802,7 +815,7 @@ export function startQ(keys, title) { start("q", keys, title); }
 export function startOX(keys, title) { start("ox", keys, title); }
 export async function lawChangeQs() {
   const D = await kkDB();
-  return D.qs.filter((q) => q.lawChange).map((q) => ({ ...q, examName: D.exams[q.exam] }));
+  return D.qs.filter((q) => q.lawChange).map((q) => ({ ...q, lawChange: lawText(q), examName: D.exams[q.exam] }));
 }
 // 预测得分：每科用最近 30 次「四选一」（含模考）的正确率 × 本试题数。少于 10 次算「数据不足」。
 export async function predictScore() {

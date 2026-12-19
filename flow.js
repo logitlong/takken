@@ -13,13 +13,13 @@
 //   S.points[id].ai = { step: 当前第几步, s1/s2/s3: 各步完成日期, done: 主线完成日期, lecDone: 讲师课听完日期, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
 //   S.flow = { cfg: { perDay: 每天新课节数, ox: 每天真题肢数, t }, "d:日期": { rev: 复习做了几项, revMs: 复习用时, revDone, ox: 真题推进做了几肢, t } }
 // 学习状态仍然写进原来的 status / review / daylog / kkLog / cardLog，统计页和「日语学习地图」照常算。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=67323f0f1f";
-import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=67323f0f1f";
-import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText } from "./quiz.js?v=67323f0f1f";
-import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=67323f0f1f";
-import { subsOf } from "./gloss.js?v=67323f0f1f";
-import { mountLecture } from "./lecture.js?v=67323f0f1f";
-import { pointNumbers } from "./extras.js?v=67323f0f1f";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=5947833a6d";
+import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=5947833a6d";
+import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=5947833a6d";
+import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=5947833a6d";
+import { subsOf } from "./gloss.js?v=5947833a6d";
+import { mountLecture } from "./lecture.js?v=5947833a6d";
+import { pointNumbers } from "./extras.js?v=5947833a6d";
 
 let C; // app.js 注入：{ S, P, save, touchDay, today, addDays, esc, md, $, gradeCard, streamAI, ai, linkLaws, lawHtml, renderNav }
 export function initFlow(ctx) { C = ctx; }
@@ -63,7 +63,7 @@ function bump(k, n = 1) { const d = dayRec(); d[k] = (d[k] || 0) + n; d.t = Date
 const aiOf = (id) => S().points[id]?.ai || {};
 const aiW = (id) => (C.P(id).ai ||= {});
 const studied = (id) => isStudied(S().points[id]?.status);
-const mainDone = (id) => !!aiOf(id).done;
+const mainDone = (id) => !!aiOf(id).done || studied(id); // 传统模式学过的也算主线完成（队列跳过它）
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const nl = (s) => esc(s).replace(/\n/g, "<br>");
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -95,16 +95,8 @@ async function deckOf(id) {
 }
 
 // ---------------- 真题索引 ----------------
-// 每一肢：x.vpts = 挂着的有效节（toc 里存在的）；x.lc = 这一肢受法改正影响（按旧法判分）
+// 每一肢：x.vpts = 挂着的有效节（toc 里存在的）；x.lc = 这一肢受法改正影响（quiz.js 的 kkDB 里算好，两种模式共用）
 let KX = null;
-function lawLimbs(q) {
-  const lc = q.lawChange;
-  if (!lc) return null;
-  if (typeof lc === "object") return new Set(Object.keys(lc));
-  const keys = [...String(lc).matchAll(/(?:^|\n)\s*(?:选项|肢|第)?\s*([1-4アイウエ])\s*(?:肢|项)?\s*[：:]/g)].map((m) => m[1]);
-  return keys.length ? new Set(keys) : "all"; // 看不出是哪几肢：整题都按法改正处理（保守）
-}
-const lawText = (q) => (typeof q.lawChange === "object" ? Object.entries(q.lawChange).map(([k, v]) => `肢 ${k}：${v}`).join("\n") : String(q.lawChange || ""));
 async function kx() {
   if (KX) return KX;
   const D = await kkDB();
@@ -112,8 +104,6 @@ async function kx() {
   const byPt = new Map();
   for (const x of D.stmts) {
     x.vpts = (x.pts || []).filter((id) => POINT_BY_ID[id]);
-    const L = lawLimbs(x.q);
-    x.lc = !!L && (L === "all" || L.has(x.s.key));
     x.rank = rank[x.q.exam] ?? 0;
     x.order = Math.max(...x.vpts.map((id) => POINTS.indexOf(POINT_BY_ID[id])), -1);
     for (const id of x.vpts) { if (!byPt.has(id)) byPt.set(id, []); byPt.get(id).push(x); }
@@ -251,6 +241,12 @@ function runItems(items, opts) {
     opts.onAnswer?.(it, ok, ms);
     render();
   };
+  const nextItem = () => {
+    st.i++; st.shown = null;
+    const stop = opts.stopIf?.();
+    if (stop) return finish(stop);
+    render(); box.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   const render = () => {
     if (st.i >= items.length) return finish("");
     const it = items[st.i];
@@ -264,27 +260,24 @@ function runItems(items, opts) {
     const it = items[st.i], a = t.dataset.act;
     if (a === "quit") return finish("quit");
     if (a === "zh") { box.querySelector(".kk-zh").hidden = !box.querySelector(".kk-zh").hidden; return; }
-    if (a === "next") {
-      st.i++; st.shown = null;
-      const stop = opts.stopIf?.();
-      if (stop) return finish(stop);
-      render(); box.scrollIntoView({ block: "start", behavior: "smooth" }); return;
-    }
+    if (a === "next") return nextItem();
     if (a === "ai") return askLimb(it, t);
     if (st.shown !== null) return;
     if (it.type === "ox" && (a === "o" || a === "x")) {
       const ok = (a === "o") === it.x.s.ok; it.picked = a;
-      recordAnswer(it.x.key, ok, it.x.vpts, it.x.lc); // 法改正肢答错：不让相关节回炉、不算正确率
+      // 法改正肢答错：不让相关节回炉、不算正确率；复习抽考里这一节的回炉交给单元做完后的 rate()
+      recordAnswer(it.x.key, ok, it.x.vpts, { soft: it.x.lc, keep: it.unit?.id ? [it.unit.id] : null });
       return answer(ok);
     }
     if (it.type === "q" && a.startsWith("c")) {
       const n = Number(a.slice(1)), ok = isRight(it.q, n); it.picked = n;
-      recordAnswer(it.q.id, ok, it.q.points.filter((p) => POINT_BY_ID[p]), false);
+      recordAnswer(it.q.id, ok, it.q.points.filter((p) => POINT_BY_ID[p]), { soft: !!it.q.lawChange, keep: it.unit?.id ? [it.unit.id] : null });
       return answer(ok);
     }
     if ((it.type === "card" || it.type === "num") && a === "flip") { box.querySelector(".fl-back").hidden = false; t.hidden = true; box.querySelector(".fl-grade").hidden = false; return; }
-    if (it.type === "card" && (a === "good" || a === "bad")) { C.gradeCard(it.id, it.i, a === "good"); return answer(a === "good"); }
-    if (it.type === "num" && (a === "good" || a === "bad")) { C.touchDay(); C.save(); return answer(a === "good"); }
+    // 闪卡 / 数字：自己打分，打完直接下一项（不用再点「下一项」）
+    if (it.type === "card" && (a === "good" || a === "bad")) { C.gradeCard(it.id, it.i, a === "good"); answer(a === "good"); return nextItem(); }
+    if (it.type === "num" && (a === "good" || a === "bad")) { C.touchDay(); C.save(); answer(a === "good"); return nextItem(); }
   };
   resetAct(); // 前面听 / 读的时间已经记在 a / r 里，不算进做题
   render();
@@ -296,6 +289,8 @@ function runItems(items, opts) {
     if (it.type === "ox" && (k === "x" || k === "2")) { q('[data-act="x"]').click(); return true; }
     if (it.type === "q" && /^[1-4]$/.test(k)) { q(`[data-act="c${k}"]`)?.click(); return true; }
     if ((it.type === "card" || it.type === "num") && k === " ") { e.preventDefault(); q('[data-act="flip"]:not([hidden])')?.click(); return true; }
+    // 翻面后：1 = 没记住，2 = 记得
+    if ((it.type === "card" || it.type === "num") && (k === "1" || k === "2") && !q(".fl-grade")?.hidden) { q(`[data-act="${k === "1" ? "bad" : "good"}"]`).click(); return true; }
     return false;
   } };
 }
@@ -345,6 +340,7 @@ function itemHtml(it, shown) {
         return `<button class="kk-choice ${cls}" data-act="c${n}" ${done ? "disabled" : ""}><b>${n}</b><span lang="ja">${nl(c)}</span></button>`; }).join("")}</div>
       ${done ? `<div class="kk-exp ${shown ? "ok" : "ng"}">${verdict(shown, ansText(q))}
         ${q.lawChange ? `<div class="fl-lcfull"><b>⚖️ 现行法对照（法改正）</b><div>${nl(lawText(q))}</div></div>` : ""}
+        ${q.lawChange && !shown ? `<p class="small fl-soft">这题按旧法判分，答错只进错题本，不影响相关节的复习进度和正确率。</p>` : ""}
         ${q.takeaway ? `<p class="kk-take">${esc(q.takeaway)}</p>` : ""}
         ${q.statements.map((s) => `<div class="kk-st ${s.ok ? "ok" : "ng"}"><div class="kk-st-h"><b>${esc(s.key)}</b> <span class="mk">${s.ok ? "○" : "×"}</span> <span class="small">${esc(s.textZh)}</span></div><div class="kk-st-b">${md(s.explain)}</div></div>`).join("")}
         <div class="fl-ai-out md" hidden></div>
@@ -358,8 +354,7 @@ function itemHtml(it, shown) {
       <div class="fl-front md">${md(c.q)}</div>
       <button class="btn" data-act="flip" ${done ? "hidden" : ""}>翻面看答案（空格）</button>
       <div class="fl-back md" ${done ? "" : "hidden"}>${md(c.a)}</div>
-      <div class="row fl-grade" hidden><button class="btn" data-act="bad">没记住</button><button class="btn primary" data-act="good">记得</button></div>
-      ${done ? nextBtn() : ""}
+      <div class="row fl-grade" hidden><button class="btn" data-act="bad">没记住 <kbd>1</kbd></button><button class="btn primary" data-act="good">记得 <kbd>2</kbd></button></div>
     </div>`;
   }
   // 数字速记：盖住数字自测
@@ -369,8 +364,7 @@ function itemHtml(it, shown) {
     <div class="fl-front"><b>${esc(r.item)}</b> 是多少？${r.cond ? `<div class="small muted" style="margin-top:6px">${esc(r.cond)}</div>` : ""}</div>
     <button class="btn" data-act="flip" ${done ? "hidden" : ""}>揭晓（空格）</button>
     <div class="fl-back" ${done ? "" : "hidden"}><div class="fl-num">${esc(r.value)}</div>${r.jp ? `<div class="small" lang="ja">${esc(r.jp)}</div>` : ""}${r.trap ? `<div class="small fl-trap">⚠️ ${esc(r.trap)}</div>` : ""}</div>
-    <div class="row fl-grade" hidden><button class="btn" data-act="bad">没记住</button><button class="btn primary" data-act="good">记得</button></div>
-    ${done ? nextBtn() : ""}
+    <div class="row fl-grade" hidden><button class="btn" data-act="bad">没记住 <kbd>1</kbd></button><button class="btn primary" data-act="good">记得 <kbd>2</kbd></button></div>
   </div>`;
 }
 // 「让 AI 讲透这肢」：带着题目、正解、我的答案问，回答存进相关节的对话（和传统模式做题页一样）
@@ -443,7 +437,7 @@ async function leadHtml(id) {
   if (ln?.md) {
     const body = pickSecs(ln.md, ["💬 老师的一句话总结", "⚠️ 老师强调的考点", "🎯 老师的比喻和口诀"]);
     return `<div class="card fl-lead"><div class="fl-lead-h"><b>📌 听前看一眼</b><span class="small muted">友次老师讲这一节时强调的（从讲解视频整理）${ln.stress?.level ? ` · <span class="imp-tag imp ${ln.stress.level}" title="${esc(ln.stress.why || "")}">讲师强调 ${ln.stress.level}</span>` : ""}</span></div>
-      <div class="md fl-clamp">${C.md(stripTs(body))}</div><button class="btn sm fl-more" onclick="this.previousElementSibling.classList.remove('fl-clamp');this.remove()">展开全部 ▾</button>
+      <div class="md fl-clamp">${C.md(stripTs(body))}</div><button class="btn sm fl-more" hidden onclick="this.previousElementSibling.classList.remove('fl-clamp');this.remove()">展开全部 ▾</button>
       <p class="small muted" style="margin:6px 0 0">完整的讲解课放在第 4 步，学完再纯音听一遍。</p></div>`;
   }
   return `<div class="card fl-lead"><div class="fl-lead-h"><b>📌 听前看一眼</b><span class="small muted">这一节老师没有单独讲，先抓住核心</span></div><div class="md">${C.md(one || "（这一节的讲义还没生成。）")}</div></div>`;
@@ -467,6 +461,9 @@ async function step1View(id, box) {
       <div class="fl-ai-out md" id="flAsk" hidden></div></div>
     <div class="row fl-foot"><span class="small muted" id="flS1">${a.s1 ? "✓ 已听完" : "播完会自动打勾；听懂了也可以直接往下"}</span><span class="spacer"></span><button class="btn primary" id="flNext1">听好了，看讲义 →</button></div>`;
   $("#flNext1").onclick = () => advanceStep(id, "s1", 2);
+  // 老师重点真的超过一屏才折叠、显示「展开全部」
+  const cl = box.querySelector(".fl-clamp");
+  if (cl) { if (cl.scrollHeight > cl.clientHeight + 4) box.querySelector(".fl-more").hidden = false; else cl.classList.remove("fl-clamp"); }
   let d;
   try { d = await loadPoint(id); } catch (e) { $("#flTr").innerHTML = `<div class="empty">原文加载失败：${esc(e.message)}</div>`; return; }
   if (!box.isConnected) return;
@@ -557,6 +554,7 @@ async function step2View(id, box) {
     <div class="card fl-check" id="flCheck"></div>
     <div class="row fl-foot"><span class="spacer"></span><button class="btn primary" id="flNext2">去做题 →</button></div>`;
   C.linkLaws?.($("#flExplain"));
+  const lnMd = box.querySelector(".fl-lecnotes .md"); if (lnMd) C.linkLaws?.(lnMd);
   if (explain) readTracker(id, () => box.isConnected && !document.hidden, $("#flExplain"));
   $("#flNext2").onclick = () => advanceStep(id, "s2", 3);
   if (C.ai()) mountUnderstand(id, $("#flCheck"));
@@ -579,7 +577,7 @@ const verdictOf = (t) => (/【判定】\s*([✓△✗])/.exec(t || "") || [])[1]
 function mountUnderstand(id, el, deep = false) {
   const a = aiW(id);
   const START = deep ? "开始（这一节我连续两次复习都做错了，请换一个和教材例子不同的角度出题，重点考我容易混的地方）" : "开始";
-  let msgs = deep ? [] : [...(a.qa || [])], busy = false;
+  let msgs = deep ? [] : [...(a.qa || [])], busy = false, failed = null; // failed = { text: 刚才发的, err: 错误信息 }
   const nQ = () => msgs.filter((m) => m.role === "assistant" && !verdictOf(m.content)).length; // 出了几道题
   // 追问：提示词要求单起一行写【追问】；万一没写，结尾是问句也算
   const asks = (t) => { t = String(t || "").trim(); return t.includes("【追问】") || /[？?][\s*_」）)]*$/.test(t); };
@@ -596,7 +594,11 @@ function mountUnderstand(id, el, deep = false) {
       <div class="fl-qa">${msgs.map(bubble).join("")}${streamText != null ? `<div class="msg assistant"><div class="bubble md typing">${C.md(streamText)}</div></div>` : ""}</div>
       ${!msgs.length && !busy ? `<button class="btn primary" id="flUStart">${deep ? "开始深问" : "开始 AI 理解自测"}</button>` : ""}
       ${needAns ? `<div class="composer fl-ans"><textarea id="flUIn" rows="3" placeholder="写你的判断和理由（中文就行，简短）。Ctrl/⌘ + Enter 提交"></textarea><button class="btn primary" id="flUSend">提交</button></div>` : ""}
-      ${canMore ? `<div class="row"><button class="btn" id="flUMore">再来一题</button><span class="small muted">${deep ? "" : "也可以直接去做题"}</span></div>` : ""}`;
+      ${canMore ? `<div class="row"><button class="btn" id="flUMore">再来一题</button><span class="small muted">${deep ? "" : "也可以直接去做题"}</span></div>` : ""}
+      ${failed ? `<div class="fl-err small">AI 没有回答成功：${esc(failed.err)} <button class="btn sm primary" id="flURetry">重试</button></div>` : ""}
+      ${msgs.length && !busy ? `<div class="fl-redo"><button class="btn sm" id="flURedo" title="题目不对劲、AI 没按格式回答或想换一题时用：清掉这一轮，重新出一道">↻ 重新出题</button></div>` : ""}`;
+    el.querySelector("#flURetry")?.addEventListener("click", () => { const t = failed.text; failed = null; send(t); });
+    el.querySelector("#flURedo")?.addEventListener("click", () => { msgs = []; failed = null; send(START); });
     el.querySelector("#flUStart")?.addEventListener("click", () => send(START));
     el.querySelector("#flUMore")?.addEventListener("click", () => send("再来一题"));
     const inp = el.querySelector("#flUIn");
@@ -613,8 +615,11 @@ function mountUnderstand(id, el, deep = false) {
     msgs.push({ role: "user", content: text });
     render("");
     const ans = await C.streamAI({ pointId: id, kind: "understand", history: msgs }, (t) => render(t));
-    msgs.push({ role: "assistant", content: ans });
     busy = false;
+    // 出错（空回答，或结尾是本机服务的「⚠️ …」/ 浏览器的「网络错误：…」）：不存进记录，撤回刚才那句，给「重试」
+    const err = !ans.trim() ? "没有收到回答" : (/(?:^|\n\n)(?:⚠️ |网络错误：)([^\n]*)$/.exec(ans.trim()) || [])[1];
+    if (err != null) { msgs.pop(); failed = { text, err: err || "出错了" }; render(); resetAct(); return; }
+    msgs.push({ role: "assistant", content: ans });
     if (!deep) a.qa = msgs.slice(-8);
     else if (verdictOf(ans)) a.miss = 0; // 深问答完一轮：清掉连续出错
     C.touchDay(); C.save();
@@ -773,7 +778,7 @@ async function viewReviewRun() {
     stopIf: () => (dayRec().revMs || 0) >= REV_MS ? "time" : "",
     onDone: (res, why) => {
       keyRun = null;
-      const d = dayRec(); if (why !== "time") d.revDone = 1; d.t = Date.now(); C.save();
+      const d = dayRec(); if (why === "") d.revDone = 1; d.t = Date.now(); C.save(); // 只有自然做完才算今天复习完；「结束本轮」不锁死
       const ok = res.filter(Boolean).length;
       box.innerHTML = `<div class="card fl-sum"><b>复习：${ok} / ${res.length} 对</b>${why === "time" ? `<p class="small muted">今天的复习时间到了（15 分钟），剩下的明天继续。</p>` : ""}
         ${[...deepIds].map((id) => `<div class="fl-deep"><p class="small">「${ja(POINT_BY_ID[id].title)}」连续两次复习出错，换个角度再考一次：</p><div class="fl-check" data-deep="${id}"></div></div>`).join("")}
@@ -839,7 +844,8 @@ async function viewWalk(tab) {
   const tabs = `<div class="seg fl-tabs"><a class="btn ${tab === "read" ? "on" : ""}" href="#/go/walk">📖 已学书本朗读连播</a><a class="btn ${tab === "lec" ? "on" : ""}" href="#/go/walk/lec">🎓 待听讲师课</a></div>`;
   if (tab === "lec") {
     const all = POINTS.filter((p) => mainDone(p.id) && lecRange(p.id, M));
-    const pend = all.filter((p) => !aiOf(p.id).lecDone).sort((x, y) => aiOf(x.id).done.localeCompare(aiOf(y.id).done));
+    const doneOn = (id) => aiOf(id).done || S().points[id]?.learnedOn || "";
+    const pend = all.filter((p) => !aiOf(p.id).lecDone).sort((x, y) => doneOn(x.id).localeCompare(doneOn(y.id)));
     const doneL = all.filter((p) => aiOf(p.id).lecDone);
     const row = (p) => `<div class="hrow fl-wrow"><span class="hl" style="flex:1">${ptName(p.id)}</span><span class="small muted">${lecMins(lecRange(p.id, M))} 分</span>${aiOf(p.id).lecDone ? `<span class="small fl-ok">✓ ${esc(aiOf(p.id).lecDone)}</span>` : ""}<a class="btn sm ${aiOf(p.id).lecDone ? "" : "primary"}" href="#/go/p/${p.id}/4?from=walk">🎧 听</a></div>`;
     $("#app").innerHTML = `<div class="fl-wrap"><h1>🎧 随身听</h1>${tabs}
@@ -875,23 +881,32 @@ async function viewWalk(tab) {
   $("#flWRate").onchange = () => { audio.playbackRate = rateNow(); localStorage.setItem("rate", String(rateNow())); };
   walk = { list, i: 0 };
   let segs = [], heard = null, last = -1;
+  // 预载：下一节的音频地址提前拿好（线上版要从仓库下载）。播完时同步换 src 并立刻 play()，
+  // 不在中间 await，iOS Safari 锁屏时才会接着播下一节
+  let pre = { i: -1, url: null };
+  const prefetch = (i) => { pre = { i, url: null }; if (list[i]) loadAudio(list[i].id).then((u) => { if (pre.i === i) pre.url = u; }).catch(() => {}); };
   const play = async (i, auto = true) => {
     if (i < 0 || i >= list.length) return;
     walk.i = i;
     const pt = list[i];
+    let url = pre.i === i ? pre.url : null;
+    if (!url) {
+      $("#flWMsg").textContent = ENV.local ? "" : "音频下载中…";
+      url = await loadAudio(pt.id).catch(() => null);
+      if (!audio.isConnected || walk.i !== i) return;
+    }
+    if (!url) { $("#flWMsg").textContent = "这一节没有音频，跳过"; return play(i + 1, auto); }
+    audio.src = url; audio.playbackRate = rateNow();
+    if (auto) audio.play().catch(() => {});
+    // 下面都不急：界面、锁屏信息、字幕和播放记录
+    $("#flWMsg").textContent = "";
     box().querySelectorAll(".fl-wi").forEach((a) => a.classList.toggle("on", Number(a.dataset.wi) === i));
     $("#flWT").innerHTML = `${i + 1} / ${list.length}　${ptName(pt.id)}`;
-    $("#flNow").textContent = ""; $("#flWMsg").textContent = ENV.local ? "" : "音频下载中…";
-    const [d, url] = await Promise.all([loadPoint(pt.id).catch(() => ({ segments: [] })), loadAudio(pt.id).catch(() => null)]);
-    if (!audio.isConnected || walk.i !== i) return;
-    $("#flWMsg").textContent = url ? "" : "这一节没有音频，跳过";
-    if (!url) return play(i + 1);
-    segs = d.segments || []; heard = listenTracker(pt.id, "a", segs.length); last = -1;
-    audio.src = url; audio.playbackRate = rateNow();
+    $("#flNow").textContent = "";
     setMedia(pt, { previoustrack: () => play(walk.i - 1), nexttrack: () => play(walk.i + 1) });
-    if (auto) audio.play().catch(() => {});
-    // 提前把下一节的音频下载好（线上版从仓库取，锁屏连播不卡）
-    if (list[i + 1]) loadAudio(list[i + 1].id).catch(() => {});
+    segs = []; heard = null; last = -1;
+    loadPoint(pt.id).then((d) => { if (walk.i !== i) return; segs = d.segments || []; heard = listenTracker(pt.id, "a", segs.length); }).catch(() => {});
+    prefetch(i + 1);
   };
   const box = () => $("#app");
   audio.onended = () => play(walk.i + 1);
