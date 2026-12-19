@@ -57,8 +57,20 @@ export const CARDS_PROMPT = `请把这一节做成一套「闪卡」（正面提
 只输出一个 JSON 数组，不要任何其他文字、不要代码块标记。格式：
 [{"q":"正面问题","a":"反面答案（可用 **加粗** 和换行）","tag":"规则|例外|要件|数字|术语|陷阱|对比 之一"}]`;
 
+// AI 学习模式 Step 2「理解自测」：接在 SYSTEM 后面。网页按【判定】那一行显示 ✓ / △ / ✗
+export const UNDERSTAND_RULES = `现在是「理解自测」（AI 学习模式第 2 步）：学生刚听完本节朗读、读完中文讲义，你用生活场景题检验他是不是真懂了。
+规则：
+- 出题和判分只以本节的朗读原文、中文讲义、老师讲解里的规则为准；教材没写的不考。确需补充教材外内容，标「（教材外补充）」。不确定的数字、期限、例外不要编，宁可不考。
+- 学生说「开始」或「再来一题」：出 1 道生活场景题（人物 A、B、C，可以画文字关系图），优先考本节容易弄混的例外、要件和「为什么」，不考纯定义背诵。题目 3〜6 行，最后问「结论是什么？为什么？」。只出题，不给答案、不给提示，不要和这次对话里出过的题重复。
+- 学生作答后：第一行只写以下三者之一：【判定】✓ 懂了 ／【判定】△ 漏了条件 ／【判定】✗ 混了。
+  接着：正确结论（1 句）→ 依据（本节哪条规则，有条文就写条文）→ 学生答对的地方、漏掉或弄混的地方（各 1〜2 条，要具体）。
+  △ 或 ✗ 时，最后单起一行以「【追问】」开头，换一个更简单的例子追问 1 个小问题（只问不答）；✓ 时不要追问。
+- 学生回答追问后，同样先写【判定】行再点评，不再继续追问。
+- 中文，法律术语保留日文；一次回复不超过 300 字；不要客套。`;
+
 // 拼出发给 AI 的这一节材料 + 对话。pt：toc 里的ポイント；txt：朗读原文 {segments, fixed}；lec：讲解视频字幕文本
-export function composePrompt(pt, txt, lec, history, notes) {
+// explain：本节中文讲义（AI 学习模式的理解自测要对照它判分；其他场合不传）
+export function composePrompt(pt, txt, lec, history, notes, explain) {
   const source = txt?.segments?.length
     ? txt.segments.map((s) => s.text).join("\n")
     : "（这一节暂时没有朗读原文。请根据你对教材本节主题的了解讲解，并提醒学生核对教材原文。）";
@@ -66,6 +78,7 @@ export function composePrompt(pt, txt, lec, history, notes) {
     `【当前学习：${pt.bookTitle}（${pt.volume}）第${pt.course}コース「${pt.courseTitle}」 第${pt.n}ポイント「${pt.title}」 教材 p.${pt.page}】\n\n` +
     `【书本朗读原文（语音识别${txt?.fixed ? "，已 AI 校对" : ""}）】\n${source}` +
     (lec ? `\n\n【作者讲解视频里这一节的讲解（YouTube 字幕经 AI 校对；学生可能问到里面的例子、口诀）】\n${lec}` : "") +
+    (explain ? `\n\n【本节中文讲义（已校对，学生刚读过）】\n${explain}` : "") +
     (notes ? `\n\n【我的笔记】\n${notes}` : "");
   const past = history.slice(0, -1), last = history.at(-1);
   if (past.length) {

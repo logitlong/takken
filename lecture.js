@@ -2,10 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=cac3b7c78e";
-import { loadData } from "./store.js?v=cac3b7c78e";
-import { fitBar } from "./toolbar.js?v=cac3b7c78e";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=cac3b7c78e";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=67323f0f1f";
+import { loadData } from "./store.js?v=67323f0f1f";
+import { fitBar } from "./toolbar.js?v=67323f0f1f";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=67323f0f1f";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -37,7 +37,9 @@ const fmt = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 36
 
 // 在 box 里放视频 + 本节字幕。
 // ctx: { esc, ai, onNote(segIndex), onAsk(segIndex), noted: () => Set(segIndex),
-//        getFix: () => {start,end}|null, setFix(range|null), onRemount(ctl) }
+//        getFix: () => {start,end}|null, setFix(range|null), onRemount(ctl),
+//        audioOnly: AI 学习模式的「纯音复听」——画面缩成角落小窗（YouTube 要求播放器可见、至少 200×200，所以不隐藏），
+//                   大字显示当前一句，多 ±10 秒和「显示画面」按钮 }
 // 自动对齐的时间可能不准：用户可以自己调这一节的起止（存进学习记录 p.lec，会同步）
 export async function mountLecture(box, id, ctx) {
   const { esc } = ctx;
@@ -70,18 +72,21 @@ export async function mountLecture(box, id, ctx) {
   const rate = Number(localStorage.getItem("rate") || 1);
   const stopOn = localStorage.getItem("takken.lecStop") !== "0";
   const nextWith = POINTS.slice(POINTS.indexOf(pt) + 1).find((p) => p.book === pt.book && L.points[p.id]);
+  box.classList.toggle("lec-mini", !!ctx.audioOnly);
   box.innerHTML = `
     <div class="lec-video"><div id="ytp"></div></div>
     <div class="lec-cap" id="lecCap" aria-live="off"></div>
     <div class="lec-grip" id="lecGrip" title="上下拖动：调视频和字幕各占多大（双击恢复）"></div>
     <div class="small muted" id="lecMsg"></div>
     <div class="row lec-bar">
+      ${ctx.audioOnly ? `<button class="btn sm" id="lecPlay" title="播放 / 暂停">▶︎ / ❚❚</button><button class="btn sm" id="lecBack" title="后退 10 秒">−10 秒</button><button class="btn sm" id="lecFwd" title="前进 10 秒">+10 秒</button>` : ""}
       <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ <span id="lecNoteT">${fmt(r.start)}</span></button>
       <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
       ${glossToggleHtml()}
       <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎</button>
       <label class="small muted lec-chk" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
-      <label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label></div>
+      <label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label>
+      ${ctx.audioOnly ? `<button class="btn sm" id="lecShow" title="老师画板书、需要看画面时点开">显示画面</button><button class="btn sm" id="lecList" title="展开本节字幕列表">字幕列表</button>` : ""}</div>
     <div class="lec-edit" id="lecEdit" hidden>
       ${["s", "e"].map((k) => `<div class="lec-edit-row"><b>${k === "s" ? "开始" : "结束"}</b>
         <input id="le-${k}" class="btn sm lec-edit-t" inputmode="numeric" spellcheck="false">
@@ -190,6 +195,13 @@ export async function mountLecture(box, id, ctx) {
   q("#lecStop").onchange = (e) => localStorage.setItem("takken.lecStop", e.target.checked ? "1" : "0");
   q("#lecNote").onclick = () => ctx.onNote();
   q("#lecGoOn").onclick = () => { armed = false; q("#lecEnd").hidden = true; player?.playVideo(); };
+  if (ctx.audioOnly) {
+    q("#lecPlay").onclick = () => (ctl.playing() ? ctl.pause() : ctl.play());
+    q("#lecBack").onclick = () => ctl.seek(Math.max(r.start, ctl.time() - 10), ctl.playing());
+    q("#lecFwd").onclick = () => ctl.seek(ctl.time() + 10, ctl.playing());
+    q("#lecShow").onclick = (e) => { const on = box.classList.toggle("lec-big"); e.target.textContent = on ? "收起画面" : "显示画面"; };
+    q("#lecList").onclick = (e) => { const on = box.classList.toggle("lec-list"); e.target.textContent = on ? "收起字幕" : "字幕列表"; };
+  }
   q("#ltr").onclick = (e) => {
     const n = e.target.closest("[data-lnote]"); if (n) { ctx.onNote(Number(n.dataset.lnote)); return; }
     const a = e.target.closest("[data-lask]"); if (a) { ctx.onAsk(Number(a.dataset.lask)); return; }

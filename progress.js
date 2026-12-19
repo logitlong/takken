@@ -11,7 +11,7 @@
 // 数据（都在学习记录里，会同步）：
 //   p.prog = { a: [朗读听完的句号], an: 朗读总句数, v: [讲解字幕听完的句号], vn: 本节讲解总句数, rd: 读讲义秒数, end: 读到最后, d1/d2: ①②完成日期 }
 //   p.started / p.learnedOn / p.masteredOn：日期；p.review = { step, due, ok: 连续「记得」次数 }
-//   S.daylog[日期][节id] = { a: 听朗读秒, v: 看视频秒, r: 读讲义秒, ev: [事件] }   事件：start s1 s2 learned mastered rv:good|vague|forgot
+//   S.daylog[日期][节id] = { a: 听朗读秒, v: 看视频秒, r: 读讲义秒, q: 做题·自测秒（AI 学习模式记的）, ev: [事件] }   事件：start s1 s2 learned mastered rv:good|vague|forgot
 export const STEP1 = 0.8, READ_MIN = 30, ACC = 0.7, ACC_MIN_N = 5, STREAK = 2;
 export const ST_LABEL = { new: "未学", learning: "学习中", learned: "学过", mastered: "已掌握" };
 export const INTV = [1, 3, 7, 14, 30, 60];
@@ -101,6 +101,10 @@ export function flush() {
 addEventListener("pagehide", flush);
 addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 const addSec = (id, k, s) => { pend.set(id + "|" + k, (pend.get(id + "|" + k) || 0) + s); flushSoon(); };
+// 做题 / AI 自测的用时（AI 学习模式：两次操作之间的间隔，调用方已经封顶）记进当天这一节的 q
+export function addTime(id, k, sec) { if (sec > 0 && C.P && id) addSec(id, k, sec); }
+// AI 学习模式「✓ 完成本节」：书 + 讲义 + 真题走完，直接算「学过」（第二天开始复习）
+export function completeAI(id) { const p = C.P(id); if (!isStudied(p.status)) markLearned(id); advance(id); C.save(); }
 
 export function listenTracker(id, k, total) {
   const p = C.P(id); prog(p)[k + "n"] = total;

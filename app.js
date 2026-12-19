@@ -1,17 +1,18 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=cac3b7c78e";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=67323f0f1f";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=cac3b7c78e";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=cac3b7c78e";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=cac3b7c78e";
-import { mountLecture } from "./lecture.js?v=cac3b7c78e";
-import { fitBar } from "./toolbar.js?v=cac3b7c78e";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=cac3b7c78e";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=cac3b7c78e";
-import { loadData } from "./store.js?v=cac3b7c78e";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, composePrompt, lectureSlice } from "./prompt.js?v=cac3b7c78e";
-import { streamClaude, testKey } from "./claudeapi.js?v=cac3b7c78e";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=cac3b7c78e";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=cac3b7c78e";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=67323f0f1f";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=67323f0f1f";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=67323f0f1f";
+import { mountLecture } from "./lecture.js?v=67323f0f1f";
+import { fitBar } from "./toolbar.js?v=67323f0f1f";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=67323f0f1f";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=67323f0f1f";
+import { loadData } from "./store.js?v=67323f0f1f";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=67323f0f1f";
+import { streamClaude, testKey } from "./claudeapi.js?v=67323f0f1f";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=67323f0f1f";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=67323f0f1f";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=67323f0f1f";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -54,8 +55,8 @@ const setS = (x) => { S = x; stampBaseline(S); writeLocalState(S); };
 async function doSync() {
   clearTimeout(pushTimer);
   const changed = await syncNow(getS, setS);
-  // 别的设备有新记录：不在知识点页（避免打断音频/输入）时直接刷新页面
-  if (changed && !location.hash.startsWith("#/p/")) route();
+  // 别的设备有新记录：不在知识点页 / AI 模式的学习页（避免打断音频/输入）时直接刷新页面
+  if (changed && !location.hash.startsWith("#/p/") && !flowBusy()) route();
   else renderNav();
 }
 function touchDay() { S.days[today()] = (S.days[today()] || 0) + 1; }
@@ -67,6 +68,9 @@ initKK({ S: () => S, save, touchDay: () => touchDay(), onAnswer: (ids, ok) => id
 initMindmap({ P: (id) => P(id), esc: (x) => esc(x), md: (x) => md(x), gradeCard: (id, i, ok) => gradeCardOf(id, i, ok), lecSeek: (t) => lecSeek(t) });
 initLearn({ S: () => S, save, touchDay: () => touchDay(), $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x) });
 initExtras({ S: () => S, $: (s, el) => $(s, el), esc: (x) => esc(x), md: (x) => md(x), today: () => today(), addDays: (n) => addDays(n), startQ });
+// AI 学习模式（flow.js）：复用这里的保存、闪卡打分、AI 流式输出
+initFlow({ S: () => S, P: (id) => P(id), save: () => save(), touchDay: () => touchDay(), today: () => today(), addDays: (n) => addDays(n), esc: (x) => esc(x), md: (x) => md(x), $: (s, el) => $(s, el),
+  gradeCard: (id, i, ok) => gradeCardOf(id, i, ok), streamAI: (body, onText) => streamAI(body, onText), ai: () => ENV.ai, linkLaws, lawHtml });
 
 const statusOf = (id) => S.points[id]?.status || "new";
 // 重要度：教材コースマップ上印的（public/toc.js）固定不能改；教材没印的由自己在讲义页标（点「确定」才生效，之后要点「修改」才能改）
@@ -86,9 +90,23 @@ initProgress({ S: () => S, P: (id) => P(id), today: () => today(), addDays: (n) 
 function renderNav() {
   const r = location.hash.split("/")[1] || "";
   const due = dueList().length, stuck = openStuck().length;
+  bindModeBtn($("#modeBtn"));
+  if (isAI()) { renderFlowNav(); renderSyncBtn(r); return; }
   const item = (h, label, n) => `<a href="#/${h}" class="${r === h ? "on" : ""}">${label}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
   $("#nav").innerHTML = item("", "首页") + item("toc", "目录") + item("map", "导图") + item("review", "今日复习", due) + item("kk", "过去问", dueWrongKeys().length) + item("terms", "用语") + item("cmp", "对比表") + item("traps", "读题") + item("nums", "速记表") + item("lawchange", "法改正") + item("stuck", "卡点本", stuck) + item("stats", "统计");
   renderTabbar(r, due, stuck);
+  renderSyncBtn(r);
+}
+// AI 学习模式：顶栏和手机底栏只留 今天 / 随身听 / 进度（其他功能在学习流程里按时出现，想自己选就切回传统模式）
+function renderFlowNav() {
+  const k = flowNavKey();
+  $("#nav").innerHTML = FLOW_NAV.map(([h, l]) => `<a href="#/${h}" class="${k === h ? "on" : ""}">${l}</a>`).join("");
+  const icon = { go: "home", "go/walk": "walk", "go/prog": "prog" };
+  $("#tabbar").innerHTML = FLOW_NAV.map(([h, l]) => `<a href="#/${h}" class="${k === h ? "on" : ""}">${tabIcon(icon[h])}<span>${l}</span></a>`).join("")
+    + `<a href="#/sync" class="${location.hash === "#/sync" ? "on" : ""}">${tabIcon("more")}<span>同步</span></a>`;
+  $("#moreSheet").hidden = true;
+}
+function renderSyncBtn(r) {
   const sy = { off: "", syncing: "sync-ing", ok: "sync-ok", error: "sync-err" }[sync.state];
   const sb = $("#syncBtn");
   sb.classList.toggle("on", r === "sync");
@@ -103,6 +121,8 @@ const TAB_ICON = {
   review: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.2h3.2"/><path d="M12 8.5V12l2.5 1.8"/>',
   kk: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="m9 12 2 2 4-4.5"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+  walk: '<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="4" y="13.5" width="4" height="6" rx="1.5"/><rect x="16" y="13.5" width="4" height="6" rx="1.5"/>',
+  prog: '<path d="M5 19.5V13M10 19.5V9M15 19.5V11M20 19.5V5"/>',
 };
 const tabIcon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[k]}</svg>`;
 const MORE = [["map", "导图・大纲"], ["terms", "法律用语"], ["cmp", "易混对比表"], ["traps", "题型・陷阱・读题"], ["nums", "数字・期限速记表"], ["lawchange", "法改正"], ["stuck", "卡点本"], ["stats", "统计"], ["sync", "同步与设备"]];
@@ -132,8 +152,8 @@ const EV = { start: ["开始学", ""], s1: ["① 听懂完成", "ok"], s2: ["②
   "rv:good": ["复习·记得", ""], "rv:vague": ["复习·模糊", "warn"], "rv:forgot": ["复习·忘了", "bad"] };
 function dayData(d) {
   const L = S.daylog?.[d] || {}, rows = new Map();
-  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, a: 0, v: 0, r: 0, ev: [], card: 0, cardOk: 0, notes: 0 }); return rows.get(id); };
-  for (const [id, x] of Object.entries(L)) { if (!POINT_BY_ID[id]) continue; const o = row(id); o.a = x.a || 0; o.v = x.v || 0; o.r = x.r || 0; o.ev = x.ev || []; }
+  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, a: 0, v: 0, r: 0, q: 0, ev: [], card: 0, cardOk: 0, notes: 0 }); return rows.get(id); };
+  for (const [id, x] of Object.entries(L)) { if (!POINT_BY_ID[id]) continue; const o = row(id); o.a = x.a || 0; o.v = x.v || 0; o.r = x.r || 0; o.q = x.q || 0; o.ev = x.ev || []; }
   for (const [id, , ok, t] of S.cardLog || []) if (POINT_BY_ID[id] && dateOf(t) === d) { const o = row(id); o.card++; o.cardOk += ok; }
   for (const [id, p] of Object.entries(S.points)) {
     if (!POINT_BY_ID[id]) continue;
@@ -142,7 +162,7 @@ function dayData(d) {
   }
   let q = 0, qOk = 0; for (const [, ok, t] of S.kkLog || []) if (dateOf(t) === d) { q++; qOk += ok; }
   const mocks = (S.mocks || []).filter((m) => dateOf(m.t) === d);
-  const secs = [...rows.values()].reduce((n, o) => n + o.a + o.v + o.r, 0);
+  const secs = [...rows.values()].reduce((n, o) => n + o.a + o.v + o.r + o.q, 0);
   return { rows: [...rows.values()].sort((x, y) => POINTS.indexOf(POINT_BY_ID[x.id]) - POINTS.indexOf(POINT_BY_ID[y.id])), q, qOk, mocks, secs, any: rows.size || q || mocks.length };
 }
 const minsOf = (sec) => (sec >= 60 ? `${Math.round(sec / 60)} 分钟` : sec ? "不到 1 分钟" : "");
@@ -153,7 +173,7 @@ function dayHtml(d) {
   const sum = [x.secs ? `学习 <b>${minsOf(x.secs)}</b>` : "", x.rows.length ? `<b>${x.rows.length}</b> 节` : "", x.q ? `做题 <b>${x.q}</b>（对 ${Math.round((x.qOk / x.q) * 100)}%）` : "",
     ...x.mocks.map((mk) => `模考 ${esc(mk.title)} <b>${mk.score}/${mk.n}</b>`)].filter(Boolean).join(" · ");
   return `<div class="day-sum small">${sum}</div><div class="day-rows">${x.rows.map((o) => { const pt = POINT_BY_ID[o.id];
-    const bits = [o.v ? `🎬 视频 ${m(o.v)}` : "", o.a ? `🎧 朗读 ${m(o.a)}` : "", o.r ? `📖 讲义 ${m(o.r)}` : "", o.card ? `🃏 闪卡 ${o.card} 张（记得 ${o.cardOk}）` : "", o.notes ? `✎ 笔记 ${o.notes} 条` : ""].filter(Boolean);
+    const bits = [o.v ? `🎬 视频 ${m(o.v)}` : "", o.a ? `🎧 朗读 ${m(o.a)}` : "", o.r ? `📖 讲义 ${m(o.r)}` : "", o.q ? `✍ 做题·自测 ${m(o.q)}` : "", o.card ? `🃏 闪卡 ${o.card} 张（记得 ${o.cardOk}）` : "", o.notes ? `✎ 笔记 ${o.notes} 条` : ""].filter(Boolean);
     return `<div class="day-row"><a href="#/p/${o.id}" class="day-pt"><span class="small muted">${esc(BOOK_BY_ID[pt.book].title)} 第${pt.course}コース</span> ${ja(pt.title)}</a>
       <div class="day-bits small">${bits.map((b) => `<span>${b}</span>`).join("")}${o.ev.map((e) => EV[e] ? `<span class="ev ${EV[e][1]}">${EV[e][0]}</span>` : "").join("")}</div></div>`; }).join("")}</div>`;
 }
@@ -188,7 +208,7 @@ const dayPlan = () => (aiPlan().day?.d === today() ? aiPlan().day : null);
 const weekPlan = () => { const w = aiPlan().week; return w && w.days?.some((x) => x.d >= today()) ? w : null; };
 const monthPlan = () => { const m = aiPlan().month; return m && m.to >= today() ? m : null; };
 const tipsOf = (x) => (Array.isArray(x?.tips) ? x.tips : x?.say ? [x.say] : []);
-const minsAt = (d) => Math.round(Object.values(S.daylog?.[d] || {}).reduce((n, x) => n + (x.a || 0) + (x.v || 0) + (x.r || 0), 0) / 60);
+const minsAt = (d) => Math.round(Object.values(S.daylog?.[d] || {}).reduce((n, x) => n + (x.a || 0) + (x.v || 0) + (x.r || 0) + (x.q || 0), 0) / 60);
 
 // ----- AI 返回的 JSON 整理成固定格式 -----
 const str = (x) => String(x ?? "").trim();
@@ -1288,10 +1308,11 @@ async function apiPrompt({ pointId, history = [], notes = "", kind }) {
   const pt = POINT_BY_ID[pointId];
   const hist = kind === "explain" ? [{ role: "user", content: EXPLAIN_PROMPT }]
     : kind === "cards" ? [{ role: "user", content: CARDS_PROMPT }] : history;
-  const [txt, L, R] = await Promise.all([loadPoint(pointId).catch(() => null),
-    loadData(`lecture/${pt.book}.json`), loadData(`lecture/${pt.book}.points.json`)]);
+  const [txt, L, R, G] = await Promise.all([loadPoint(pointId).catch(() => null),
+    loadData(`lecture/${pt.book}.json`), loadData(`lecture/${pt.book}.points.json`),
+    kind === "understand" ? loadGen(pointId).catch(() => null) : null]);
   const lec = lectureSlice(L, S.points[pointId]?.lec || R?.points?.[pointId]);
-  const full = composePrompt(pt, txt, lec, hist, notes);
+  const full = composePrompt(pt, txt, lec, hist, notes, G?.explain || "");
   // 材料部分固定不变（加缓存），之前的对话 + 这次的问题放后面
   let cut = full.indexOf("\n\n【之前的对话】");
   if (cut < 0) cut = full.lastIndexOf("\n\n【学生现在说】");
@@ -1302,7 +1323,8 @@ async function streamAI(body, onText) {
     let text = "", pending = false;
     try {
       const pr = await apiPrompt(body);
-      text = await streamClaude({ key: apiKey(), system: SYSTEM, ...pr }, (t) => {
+      const system = body.kind === "understand" ? `${SYSTEM}\n\n${UNDERSTAND_RULES}` : SYSTEM; // 和本机服务 server.mjs 一样
+      text = await streamClaude({ key: apiKey(), system, ...pr }, (t) => {
         text = t;
         if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; onText(text); }); }
       });
@@ -1372,7 +1394,7 @@ function initAIStatus() {
 function aiChanged() {
   document.body.classList.toggle("no-ai", !ENV.ai);
   initAIStatus();
-  if (!(cur?.streaming)) route();
+  if (!(cur?.streaming) && !flowBusy()) route();
 }
 
 // ---------------- 今日复习 ----------------
@@ -1600,6 +1622,8 @@ function route() {
   window.scrollTo(0, 0);
   $("#app").onclick = null;
   if (!booted && r !== "sync") return viewSync();
+  if (r === "go") return viewFlow(location.hash.split("?")[0].split("/").slice(2));
+  if (!r && isAI()) { location.replace("#/go"); return; } // AI 模式的首页是「今天」
   if (r === "kk") return id === "run" ? viewRun() : id === "wrong" ? viewWrong() : id === "doubt" ? viewDoubt() : id === "mock" ? viewMock() : BOOK_BY_ID[id] ? viewBook(id) : viewKK();
   if (r === "toc") return viewToc(id);
   if (r === "map") return viewMindmap(id, mode);
@@ -1701,7 +1725,8 @@ function viewSync() {
   if ($("#resetAll")) $("#resetAll").onclick = async () => {
     if (!confirm("确定清除全部学习记录，从头开始？")) return;
     if (prompt("这一步不能撤销。请输入「清除」确认：") !== "清除") return;
-    S = { points: {}, stuck: [], days: {}, stuckDel: [], bmOk: S.bmOk, bm2: S.bm2, dojoLog: [], kkLog: [], resetAt: Date.now() };
+    S = { points: {}, stuck: [], days: {}, stuckDel: [], bmOk: S.bmOk, bm2: S.bm2, dojoLog: [], kkLog: [], resetAt: Date.now(),
+      flow: S.flow?.cfg ? { cfg: S.flow.cfg } : {} }; // AI 学习模式的设置（每天几节 / 几肢）不算学习记录，留着
     stampBaseline(S);
     writeLocalState(S);
     if (ghCfg()) await doSync();

@@ -1,7 +1,7 @@
 // 过去问（站内题库）：四科总览 / 科目页 / 四选一 / 一問一答（○×）/ 模考 / 错题本 / 弱点 / 高频
 // 题库来自 RETIO 官方过去问，tools/kakomon.mjs 生成，每科一个文件 data/kakomon/<科目id>.json（没有的科目显示「待导入」）。
-import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=cac3b7c78e";
-import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=cac3b7c78e";
+import { BOOKS, BOOK_BY_ID, POINT_BY_ID, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=67323f0f1f";
+import { loadKakomon, loadData, kakomonPdfUrl } from "./store.js?v=67323f0f1f";
 // 官方公告复数正解的题（如 R08 問27：2 和 3 都算对）：q.alt = [3]
 const isRight = (q, a) => a === q.answer || !!q.alt?.includes(a);
 const ansText = (q) => [q.answer, ...(q.alt || [])].join(" 或 ");
@@ -76,14 +76,19 @@ export function kkToday() {
 }
 export const lastMock = () => mocks().at(-1) || null;
 
-function record(key, ok, pts) {
+function record(key, ok, pts, soft = false) {
   log().push([key, ok ? 1 : 0, Math.floor(Date.now() / 1000)]);
   C.touchDay();
-  // 做错 → 已掌握的相关ポイント明天回炉复习
+  // soft：法改正题（按旧法判分）答错——只进错题本，不让相关ポイント回炉、不算进正确率（现行法知识点没错）
+  if (soft && !ok) return;
   // 做错 → 学过 / 已掌握的相关ポイント明天回炉复习（连续「记得」次数清零）
   if (!ok) for (const id of pts || []) { const p = C.S().points[id]; if (p?.status === "mastered" || p?.status === "learned") p.review = { ...(p.review || {}), step: 0, due: C.addDays(1), ok: 0 }; }
   C.onAnswer?.(pts || [], ok);
 }
+// ---------- 给 AI 学习模式（flow.js）用 ----------
+export const recordAnswer = (key, ok, pts, soft) => { record(key, ok, pts, soft); C.save(); };
+export const triedKeys = () => new Set(log().map((e) => e[0]));
+export { isRight, ansText };
 const pct = (ok, n) => (n ? Math.round((ok / n) * 100) + "%" : "—");
 function statFor(keys, T = tally()) { let ok = 0, n = 0, done = 0; for (const k of keys) { const a = T.get(k); if (a) { ok += a.ok; n += a.n; done++; } } return { ok, n, done }; }
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

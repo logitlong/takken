@@ -177,7 +177,7 @@ export async function loadLocalState() {
 }
 function norm(s) {
   s ||= {};
-  s.points ||= {}; s.stuck ||= []; s.days ||= {}; s.stuckDel ||= []; s.dojoLog ||= []; s.kkLog ||= []; s.mocks ||= []; s.cardLog ||= []; s.daylog ||= {};
+  s.points ||= {}; s.stuck ||= []; s.days ||= {}; s.stuckDel ||= []; s.dojoLog ||= []; s.kkLog ||= []; s.mocks ||= []; s.cardLog ||= []; s.daylog ||= {}; s.flow ||= {};
   if (s.aiPlan?.tasks) s.aiPlan = { day: s.aiPlan }; // 旧格式（只有今天）
   return s;
 }
@@ -204,6 +204,7 @@ function afterReset(x, R) {
   if ((x.resetAt || 0) >= R) return x;
   const keep = (o) => (o.t || 0) > R;
   return { ...x, resetAt: R, days: {}, stuckDel: x.stuckDel, dojoLog: x.dojoLog.filter((e) => e[3] * 1000 > R), kkLog: x.kkLog.filter((e) => e[2] * 1000 > R), mocks: x.mocks.filter((e) => e.t * 1000 > R), cardLog: x.cardLog.filter((e) => e[3] * 1000 > R), daylog: {}, aiPlan: {},
+    flow: x.flow?.cfg ? { cfg: x.flow.cfg } : {}, // AI 学习模式：只留设置（每天几节、几肢），每日计数清掉
     points: Object.fromEntries(Object.entries(x.points).filter(([, p]) => keep(p))), stuck: x.stuck.filter(keep) };
 }
 export function merge(a, b) {
@@ -233,8 +234,17 @@ export function merge(a, b) {
   out.daylog = {};
   for (const L of [a.daylog, b.daylog]) for (const [d, pts] of Object.entries(L || {})) for (const [id, x] of Object.entries(pts)) {
     const o = ((out.daylog[d] ||= {})[id] ||= {});
-    for (const k of ["a", "v", "r"]) if (x[k]) o[k] = Math.max(o[k] || 0, x[k]);
+    for (const k of ["a", "v", "r", "q"]) if (x[k]) o[k] = Math.max(o[k] || 0, x[k]);
     if (x.ev?.length) o.ev = [...new Set([...(o.ev || []), ...x.ev])];
+  }
+  // AI 学习模式 S.flow = { cfg: { perDay, ox, t }, "d:日期": { rev, revMs, ox, t } }：
+  // 设置取较新的；每日计数（两台设备同一天都在做）各项取大的，不会因为合并而少算
+  out.flow = { ...(a.flow || {}) };
+  for (const [k, v] of Object.entries(b.flow || {})) {
+    const o = out.flow[k];
+    if (!o) out.flow[k] = v;
+    else if (k.startsWith("d:")) { const m = { ...o }; for (const [f, x] of Object.entries(v)) if (typeof x === "number") m[f] = Math.max(m[f] || 0, x); out.flow[k] = m; }
+    else if ((v.t || 0) > (o.t || 0)) out.flow[k] = v;
   }
   // 法律用语记忆：{ 用語: [1|0, 时间秒] }，每个词取较新的那条
   out.terms = { ...(a.terms || {}) };
