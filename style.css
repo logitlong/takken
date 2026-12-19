@@ -1364,3 +1364,7 @@ html.mode-ai .mode-seg button[data-mode="ai"].on { background: var(--accent); }
 .fl-err { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--bad-soft); color: var(--ink); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .fl-redo { text-align: right; margin-top: 8px; }
 .fl-grade kbd { font-size: 11px; }
+/* Phase 2 达标提醒卡片（flow.js p2Html） */
+.fl-p2 { border: 2px solid var(--accent); }
+.fl-p2-sum { margin: 6px 0 10px; padding-left: 1.2em; line-height: 1.8; }
+.fl-p2-raw { width: 100%; min-height: 220px; margin-top: 8px; font-size: 13px; }

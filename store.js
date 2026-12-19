@@ -204,7 +204,7 @@ function afterReset(x, R) {
   if ((x.resetAt || 0) >= R) return x;
   const keep = (o) => (o.t || 0) > R;
   return { ...x, resetAt: R, days: {}, stuckDel: x.stuckDel, dojoLog: x.dojoLog.filter((e) => e[3] * 1000 > R), kkLog: x.kkLog.filter((e) => e[2] * 1000 > R), mocks: x.mocks.filter((e) => e.t * 1000 > R), cardLog: x.cardLog.filter((e) => e[3] * 1000 > R), daylog: {}, aiPlan: {},
-    flow: x.flow?.cfg ? { cfg: x.flow.cfg } : {}, // AI 学习模式：只留设置（每天几节、几肢），每日计数清掉
+    flow: Object.fromEntries(["cfg", "p2"].filter((k) => x.flow?.[k]).map((k) => [k, x.flow[k]])), // AI 学习模式：只留设置（每天几节、几肢）和「已开始 Phase 2」，每日计数清掉
     points: Object.fromEntries(Object.entries(x.points).filter(([, p]) => keep(p))), stuck: x.stuck.filter(keep) };
 }
 export function merge(a, b) {

@@ -1,18 +1,18 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=5947833a6d";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=9ec7e03d5c";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=5947833a6d";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=5947833a6d";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=5947833a6d";
-import { mountLecture } from "./lecture.js?v=5947833a6d";
-import { fitBar } from "./toolbar.js?v=5947833a6d";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=5947833a6d";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=5947833a6d";
-import { loadData } from "./store.js?v=5947833a6d";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=5947833a6d";
-import { streamClaude, testKey } from "./claudeapi.js?v=5947833a6d";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=5947833a6d";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=5947833a6d";
-import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=5947833a6d";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=9ec7e03d5c";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=9ec7e03d5c";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=9ec7e03d5c";
+import { mountLecture } from "./lecture.js?v=9ec7e03d5c";
+import { fitBar } from "./toolbar.js?v=9ec7e03d5c";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=9ec7e03d5c";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=9ec7e03d5c";
+import { loadData } from "./store.js?v=9ec7e03d5c";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=9ec7e03d5c";
+import { streamClaude, testKey } from "./claudeapi.js?v=9ec7e03d5c";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=9ec7e03d5c";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=9ec7e03d5c";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=9ec7e03d5c";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -1726,7 +1726,7 @@ function viewSync() {
     if (!confirm("确定清除全部学习记录，从头开始？")) return;
     if (prompt("这一步不能撤销。请输入「清除」确认：") !== "清除") return;
     S = { points: {}, stuck: [], days: {}, stuckDel: [], bmOk: S.bmOk, bm2: S.bm2, dojoLog: [], kkLog: [], resetAt: Date.now(),
-      flow: S.flow?.cfg ? { cfg: S.flow.cfg } : {} }; // AI 学习模式的设置（每天几节 / 几肢）不算学习记录，留着
+      flow: Object.fromEntries(["cfg", "p2"].filter((k) => S.flow?.[k]).map((k) => [k, S.flow[k]])) }; // AI 学习模式的设置（每天几节 / 几肢）和「已开始 Phase 2」不算学习记录，留着
     stampBaseline(S);
     writeLocalState(S);
     if (ghCfg()) await doSync();

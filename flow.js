@@ -13,13 +13,14 @@
 //   S.points[id].ai = { step: 当前第几步, s1/s2/s3: 各步完成日期, done: 主线完成日期, lecDone: 讲师课听完日期, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
 //   S.flow = { cfg: { perDay: 每天新课节数, ox: 每天真题肢数, t }, "d:日期": { rev: 复习做了几项, revMs: 复习用时, revDone, ox: 真题推进做了几肢, t } }
 // 学习状态仍然写进原来的 status / review / daylog / kkLog / cardLog，统计页和「日语学习地图」照常算。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=5947833a6d";
-import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=5947833a6d";
-import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=5947833a6d";
-import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=5947833a6d";
-import { subsOf } from "./gloss.js?v=5947833a6d";
-import { mountLecture } from "./lecture.js?v=5947833a6d";
-import { pointNumbers } from "./extras.js?v=5947833a6d";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=9ec7e03d5c";
+import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=9ec7e03d5c";
+import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=9ec7e03d5c";
+import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=9ec7e03d5c";
+import { subsOf } from "./gloss.js?v=9ec7e03d5c";
+import { mountLecture } from "./lecture.js?v=9ec7e03d5c";
+import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=9ec7e03d5c";
+import { pointNumbers } from "./extras.js?v=9ec7e03d5c";
 
 let C; // app.js 注入：{ S, P, save, touchDay, today, addDays, esc, md, $, gradeCard, streamAI, ai, linkLaws, lawHtml, renderNav }
 export function initFlow(ctx) { C = ctx; }
@@ -174,7 +175,8 @@ async function viewToday() {
   const seg = (k, opts) => `<span class="seg">${opts.map((v) => `<button class="btn sm ${c[k] === v ? "on" : ""}" data-cfg="${k}:${v}">${v}</button>`).join("")}</span>`;
   const blk = (done, label, sub, href) => `<a class="fl-blk ${done ? "done" : ""}" href="${href}"><i>${done ? "✓" : ""}</i><b>${label}</b><span class="small muted">${sub}</span></a>`;
   const dRev = d.rev || 0;
-  $("#app").innerHTML = `<div class="fl-wrap">
+  const p2 = await p2Html();
+  $("#app").innerHTML = `<div class="fl-wrap">${p2}
   <div class="card fl-hero">
     <div class="fl-hero-t">${next === "#/go/done" ? "今天的任务都做完了 🎉" : "今天要做的事已经排好了"}</div>
     <a class="btn primary fl-go" href="${next}">${next === "#/go/done" ? "看看今天学了什么" : `▶ 开始今天${mins ? `（预计 ${mins} 分钟）` : ""}`}</a>
@@ -196,6 +198,43 @@ async function viewToday() {
     <p class="small muted" style="margin:6px 0 0">通勤、散步时听。书本朗读可以锁屏连播；讲师课是 YouTube，要亮着屏听。</p></div>
   </div>`;
   $("#app").querySelectorAll("[data-cfg]").forEach((b) => b.onclick = () => { const [k, v] = b.dataset.cfg.split(":"); setCfg(k, Number(v)); viewToday(); });
+  bindP2();
+}
+// ---- Phase 2 达标提醒：三个条件同时满足、还没标记「已开始 Phase 2」才出现；平时完全不显示 ----
+const P2_SNOOZE = "takken.p2snooze";
+let p2Text = "";
+async function p2Html() {
+  if (S().flow?.p2?.done) return "";
+  try { if (localStorage.getItem(P2_SNOOZE) === today()) return ""; } catch {}
+  const D = await kkDB().catch(() => null);
+  const ptsOf = (k) => (k.includes("#") ? D?.stById[k]?.pts : D?.byId[k]?.points) || [];
+  const st = p2Status(S(), POINTS, D ? ptsOf : null);
+  if (!st.ok) return "";
+  const s = st.sum;
+  p2Text = p2Prompt(st, today());
+  return `<div class="card fl-p2"><div class="fl-hero-t">🚀 Phase 2 可以开始了</div>
+    <p class="small">真实数据攒够了：${st.conds.map((c) => `✓ ${c.label}（${c.cur}）`).join("　")}</p>
+    <ul class="small fl-p2-sum"><li>主线学完 <b>${s.done}</b> / ${s.total} 节${s.courses.length ? `（完整学完：${esc(s.courses.join("、"))}）` : ""}</li>
+      <li>学习日 <b>${s.days}</b> 天 · 平均每天 <b>${s.avgMin}</b> 分钟</li>
+      <li>过去问 ${s.kkN} 次${s.kkAcc != null ? `，正确率 <b>${s.kkAcc}%</b>` : ""} · 闪卡 ${s.cardN} 次，没记住 ${s.cardWrong} 次</li>
+      ${s.top.length ? `<li>错得最多：${s.top.map((t) => `<a href="#/go/p/${t.id}">${esc(t.name)}</a>（${t.n}）`).join("、")}</li>` : ""}</ul>
+    <div class="row"><button class="btn primary" id="flP2Copy">📋 一键复制 Phase 2 启动指令</button><button class="btn" id="flP2Later">稍后提醒</button>
+      <span class="spacer"></span><a class="small muted" href="javascript:void 0" id="flP2Done">已经开始 Phase 2，不再显示</a></div>
+    <p class="small muted" style="margin:6px 0 0">复制后贴给 Claude（宅建学习站项目里），记得在「iPhone 实测感受」那行补一句。设计在 <code>${P2_DOC}</code>。</p></div>`;
+}
+function bindP2() {
+  const b = $("#flP2Copy"); if (!b) return;
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(p2Text); b.textContent = "✓ 已复制，去贴给 Claude"; }
+    catch { // 剪贴板权限被拒（旧浏览器 / 内嵌页面）：展开原文，再试一次老办法
+      const t = b.closest(".fl-p2").querySelector(".fl-p2-raw") || b.closest(".fl-p2").appendChild(Object.assign(document.createElement("textarea"), { className: "fl-p2-raw" }));
+      t.value = p2Text; t.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch {}
+      b.textContent = ok ? "✓ 已复制，去贴给 Claude" : "复制失败：已在下面展开，手动全选复制";
+    }
+  };
+  $("#flP2Later").onclick = () => { try { localStorage.setItem(P2_SNOOZE, today()); } catch {} viewToday(); };
+  $("#flP2Done").onclick = () => { if (!confirm("确定已经开始 Phase 2？之后首页不再显示这张卡片（所有设备同步）。")) return; S().flow.p2 = { done: today(), t: Date.now() }; C.save(); viewToday(); };
 }
 async function booksHtml(M) {
   const rows = BOOKS.map((b) => {
