@@ -3,24 +3,25 @@
 // 路由（都在 #/go 下）：
 //   #/go               今天：▶ 开始今天、每日节奏、四科进度、随身听入口
 //   #/go/rev           齿轮 1 · 每日防忘复习（到期错题 + 到期节抽考；每天封顶 20 项 / 15 分钟）
-//   #/go/p/<id>[/<步>] 单节 4 步：① 老师重点 + 书本朗读 → ② 讲义 + AI 理解自测 → ③ 真题 ○× + 数字/闪卡 → ④ 讲师课纯音复听
+//   #/go/p/<id>[/<步>] 单节：① 书本朗读粗听 → ② 老师讲课（带画面，只有 39 节有）→ ③ 讲义 + AI 理解自测 → ④ 真题 ○× + 数字/闪卡
+//                      没有老师课的节是 3 步；练完可「再听一遍老师课」（不排进流程，默认带画面、可切纯音）
 //   #/go/ox            真题推进：每天 N 肢（默认 25），只出所挂节全部学过的肢，法改正肢排最后
-//   #/go/walk[/lec]    随身听：已学书本朗读连播 / 待听讲师课
-//   #/go/prog          进度：每节「主线完成」和「🎧 师课已听」两枚标记
+//   #/go/walk[/lec]    随身听：已学书本朗读连播 / 老师课复听
+//   #/go/prog          进度：每节「主线完成」，有老师课的节另标 🎓 是否看过
 //   #/go/done          今天做完了
 //
 // 数据（都在学习记录里，会同步）：
-//   S.points[id].ai = { step: 当前第几步, s1/s2/s3: 各步完成日期, done: 主线完成日期, lecDone: 讲师课听完日期, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
+//   S.points[id].ai = { step: 当前第几步, s1 听书 / lecDone 老师课 / s2 讲义+自测 / s3 练：各步完成日期, done: 主线完成日期, lecAgain: 最近一次复听老师课, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
 //   S.flow = { cfg: { perDay: 每天新课节数, ox: 每天真题肢数, t }, "d:日期": { rev: 复习做了几项, revMs: 复习用时, revDone, ox: 真题推进做了几肢, t } }
 // 学习状态仍然写进原来的 status / review / daylog / kkLog / cardLog，统计页和「日语学习地图」照常算。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=9ec7e03d5c";
-import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=9ec7e03d5c";
-import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=9ec7e03d5c";
-import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=9ec7e03d5c";
-import { subsOf } from "./gloss.js?v=9ec7e03d5c";
-import { mountLecture } from "./lecture.js?v=9ec7e03d5c";
-import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=9ec7e03d5c";
-import { pointNumbers } from "./extras.js?v=9ec7e03d5c";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=2b7efac2ee";
+import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=2b7efac2ee";
+import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=2b7efac2ee";
+import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=2b7efac2ee";
+import { subsOf } from "./gloss.js?v=2b7efac2ee";
+import { mountLecture } from "./lecture.js?v=2b7efac2ee";
+import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=2b7efac2ee";
+import { pointNumbers } from "./extras.js?v=2b7efac2ee";
 
 let C; // app.js 注入：{ S, P, save, touchDay, today, addDays, esc, md, $, gradeCard, streamAI, ai, linkLaws, lawHtml, renderNav }
 export function initFlow(ctx) { C = ctx; }
@@ -137,8 +138,11 @@ const duePoints = () => POINTS.filter((p) => { const r = S().points[p.id]?.revie
 const revLeft = () => { const d = dayRec(); return d.revDone || (d.rev || 0) >= REV_MAX || (d.revMs || 0) >= REV_MS ? 0 : REV_MAX - (d.rev || 0); };
 const revWaiting = () => dueWrongKeys().length + duePoints().length;
 const oxLeft = () => Math.max(0, cfg().ox - (dayRec().ox || 0));
+// 点过「结束本轮」：今天这台设备的「▶ 开始今天 / 继续」先跳过复习（剩下的仍在，首页「① 防忘复习」那格可以点进去接着做）
+const REV_SKIP = "takken.revSkip";
+const revSkipped = () => { try { return localStorage.getItem(REV_SKIP) === today(); } catch { return false; } };
 async function nextBlock() {
-  if (revLeft() && revWaiting()) return "#/go/rev";
+  if (revLeft() && revWaiting() && !revSkipped()) return "#/go/rev";
   const np = nextPoint();
   if (np && newToday() < cfg().perDay) return `#/go/p/${np.id}`;
   if (oxLeft() && (await oxPool()).length) return "#/go/ox";
@@ -168,10 +172,11 @@ async function viewToday() {
   const revN = Math.min(revLeft(), dueWrongKeys().length + duePoints().length * 3); // 一节到期复习抽 2〜3 项
   const nNew = Math.max(0, c.perDay - newToday());
   const nOx = Math.min(oxLeft(), pool.length);
-  const lecPend = POINTS.filter((p) => mainDone(p.id) && lecRange(p.id, M) && !aiOf(p.id).lecDone);
-  const mins = Math.round(Math.min(15, revN * 0.6) + (np ? nNew * 15 : 0) + nOx * 0.5);
+  // 一节新课：书本约 4 分 + 老师课（有的话）+ 讲义和自测约 7 分 + 练约 8 分
+  const lessonMin = np ? 19 + (lecRange(np.id, M) ? lecMins(lecRange(np.id, M)) : 0) : 0;
+  const mins = Math.round(Math.min(15, revN * 0.6) + nNew * lessonMin + nOx * 0.5);
   const next = await nextBlock();
-  const parts = [revN ? `复习 ${revN} 项` : "", np && nNew ? `新课 ${nNew} 节` : "", nOx ? `真题推进 ${nOx} 肢` : "", lecPend.length ? `待听讲师课 ${lecPend.length} 节` : ""].filter(Boolean);
+  const parts = [revN ? `复习 ${revN} 项` : "", np && nNew ? `新课 ${nNew} 节` : "", nOx ? `真题推进 ${nOx} 肢` : ""].filter(Boolean);
   const seg = (k, opts) => `<span class="seg">${opts.map((v) => `<button class="btn sm ${c[k] === v ? "on" : ""}" data-cfg="${k}:${v}">${v}</button>`).join("")}</span>`;
   const blk = (done, label, sub, href) => `<a class="fl-blk ${done ? "done" : ""}" href="${href}"><i>${done ? "✓" : ""}</i><b>${label}</b><span class="small muted">${sub}</span></a>`;
   const dRev = d.rev || 0;
@@ -194,8 +199,8 @@ async function viewToday() {
     <p class="small muted" style="margin:6px 0 0">全部节、全部真题都要过一遍，不跳过。复习每天最多 ${REV_MAX} 项 / 15 分钟，多的自动顺延到明天。</p></div>
   ${await booksHtml(M)}
   <div class="card fl-walk-card"><div class="row"><b>🎧 随身听</b><span class="spacer"></span>
-    <a class="btn sm" href="#/go/walk/lec">待听讲师课${lecPend.length ? `（${lecPend.length}）` : ""}</a><a class="btn sm" href="#/go/walk">已学书本朗读连播</a></div>
-    <p class="small muted" style="margin:6px 0 0">通勤、散步时听。书本朗读可以锁屏连播；讲师课是 YouTube，要亮着屏听。</p></div>
+    <a class="btn sm" href="#/go/walk/lec">🎓 老师课复听</a><a class="btn sm" href="#/go/walk">已学书本朗读连播</a></div>
+    <p class="small muted" style="margin:6px 0 0">通勤、散步时听。书本朗读可以锁屏连播；老师课是 YouTube，要亮着屏听。</p></div>
   </div>`;
   $("#app").querySelectorAll("[data-cfg]").forEach((b) => b.onclick = () => { const [k, v] = b.dataset.cfg.split(":"); setCfg(k, Number(v)); viewToday(); });
   bindP2();
@@ -241,11 +246,9 @@ async function booksHtml(M) {
     const pts = POINTS.filter((p) => p.book === b.id);
     if (!pts.length) return `<div class="fl-book bk-${b.id}"><div class="fl-book-h"><b>${esc(b.title)}</b><span class="small muted">待导入（教材更新后自动接上）</span></div></div>`;
     const done = pts.filter((p) => mainDone(p.id)).length;
-    const lec = pts.filter((p) => lecRange(p.id, M)), lecD = lec.filter((p) => aiOf(p.id).lecDone).length;
     const bar = (n, N) => `<div class="fl-bar"><i style="width:${N ? (n / N) * 100 : 0}%"></i></div>`;
     return `<a class="fl-book bk-${b.id}" href="#/go/prog"><div class="fl-book-h"><b>${esc(b.title)}</b><span class="small muted">${esc(b.qNo)}</span></div>
-      <div class="fl-book-r"><span class="small">主线</span>${bar(done, pts.length)}<span class="small num">${done} / ${pts.length} 节</span></div>
-      ${lec.length ? `<div class="fl-book-r lec"><span class="small">🎧 师课</span>${bar(lecD, lec.length)}<span class="small num">${lecD} / ${lec.length} 节</span></div>` : ""}</a>`;
+      <div class="fl-book-r"><span class="small">学完</span>${bar(done, pts.length)}<span class="small num">${done} / ${pts.length} 节</span></div></a>`;
   });
   return `<div class="card"><h2 style="margin-top:0">四科进度 <span class="small muted">按老师顺序</span></h2><div class="fl-books">${rows.join("")}</div></div>`;
 }
@@ -260,7 +263,7 @@ function viewDone() {
     <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
       ${np ? `<a class="btn" href="#/go/p/${np.id}">再来 1 节</a>` : ""}
       <button class="btn" id="flMoreOx">再刷 10 肢</button>
-      <a class="btn" href="#/go/walk/lec">听讲师课</a><a class="btn" href="#/go/walk">朗读连播</a><a class="btn" href="#/go">回到今天</a></div>
+      <a class="btn" href="#/go/walk/lec">老师课复听</a><a class="btn" href="#/go/walk">朗读连播</a><a class="btn" href="#/go">回到今天</a></div>
   </div></div>`;
   $("#flMoreOx").onclick = () => { extraOx = 10; location.hash = "#/go/ox"; };
 }
@@ -434,35 +437,44 @@ async function askLimb(it, btn) {
   delete box.dataset.busy; C.linkLaws?.(box);
 }
 
-// ================= 单节 4 步 =================
+// ================= 单节 =================
 let audioEl = null; // 当前页面上的朗读 <audio>（离开页面时停）
 function stopAudio() { try { audioEl?.pause(); } catch {} audioEl = null; flushProg(); }
 addEventListener("hashchange", stopAudio);
 
+// 单节的步：有老师课 4 步（听书 → 老师课 → 懂 → 练），没有 3 步。[类型, 名, 说明, 完成标记]
+// 进度看「哪几步的完成标记有了」，不看步号：旧顺序（书 → 讲义 → 练 → 师课）学到一半的节，换顺序后也能接着走
+const stepsOf = (hasLec) => [["book", "听书", "书本朗读粗听", "s1"], ...(hasLec ? [["lec", "老师课", "友次老师讲解 · 带画面", "lecDone"]] : []),
+  ["read", "懂", "讲义 + 理解自测", "s2"], ["drill", "练", "真题 ○× + 数字/闪卡", "s3"]];
+let curSteps = stepsOf(false);
 async function viewLesson(id, want) {
   const pt = POINT_BY_ID[id], a = aiW(id), M = await lecMapsAll();
   const hasLec = !!lecRange(id, M);
-  if (!S().points[id].ai?.step) { a.step = 1; C.save(); }
-  const done = (k) => !!a[k];
-  // 能去的步：做过的、当前这一步；主线完成以后 4 步都能回看
-  const maxStep = a.done ? 4 : a.step || 1;
-  let step = want && want <= maxStep ? want : a.done ? (hasLec ? 4 : 3) : a.step || 1;
-  if (step === 4 && !hasLec) step = 3;
-  const steps = [[1, "听", "老师重点 + 书本朗读", "s1"], [2, "懂", "讲义 + 理解自测", "s2"], [3, "练", "真题 ○× + 数字/闪卡", "s3"], ...(hasLec ? [[4, "师课", "讲师课纯音复听", "lecDone"]] : [])];
+  const steps = curSteps = stepsOf(hasLec);
+  const i = steps.findIndex(([, , , k]) => !a[k]);
+  const cur = a.done || i < 0 ? steps.length : i + 1; // 还没做完的第一步
+  if (a.step !== cur) { a.step = cur; C.save(); }
+  const can = (n) => n <= cur || !!a[steps[n - 1]?.[3]] || !!a.done; // 能去：做过的、当前这一步；主线完成以后都能回看
+  const step = want && want <= steps.length && can(want) ? want : cur;
   $("#app").innerHTML = `<div class="fl-wrap fl-lesson">
     <div class="crumbs small"><a href="#/go">今天</a> › ${ptName(id)}${pt.imp ? ` <span class="imp-tag imp ${pt.imp}">重要度 ${pt.imp}</span>` : ""}<span class="spacer"></span><a class="small" href="#/p/${id}" title="在传统模式的学习页打开这一节（双栏、全部标签）">传统页 ↗</a></div>
     <h1 class="fl-title" lang="ja">${esc(pt.title)}</h1>
-    <div class="fl-steps">${steps.map(([n, t, sub, k]) => { const ok = done(k), can = n <= maxStep;
-      return `<a class="fl-step ${n === step ? "on" : ""} ${ok ? "ok" : ""} ${can ? "" : "lock"}" ${can ? `href="#/go/p/${id}/${n}"` : ""}><i>${ok ? "✓" : n}</i><b>${t}</b><span class="small">${sub}</span></a>`; }).join("")}</div>
+    <div class="fl-steps n${steps.length}">${steps.map(([, t, sub, k], j) => { const n = j + 1, ok = !!a[k];
+      return `<a class="fl-step ${n === step ? "on" : ""} ${ok ? "ok" : ""} ${can(n) ? "" : "lock"}" ${can(n) ? `href="#/go/p/${id}/${n}"` : ""}><i>${ok ? "✓" : n}</i><b>${t}</b><span class="small">${sub}</span></a>`; }).join("")}</div>
     <div id="flStep"></div></div>`;
   keyRun = null;
-  const box = $("#flStep");
-  if (step === 1) return step1View(id, box);
-  if (step === 2) return step2View(id, box);
-  if (step === 3) return step3View(id, box, hasLec, M);
-  return step4View(id, box, M);
+  const box = $("#flStep"), kind = steps[step - 1][0];
+  if (kind === "book") return step1View(id, box, hasLec, M);
+  if (kind === "lec") return lecStepView(id, box, M);
+  if (kind === "read") return step2View(id, box);
+  return step3View(id, box, hasLec, M);
 }
-const advanceStep = (id, k, n) => { const a = aiW(id); a[k] ||= today(); a.step = Math.max(a.step || 1, n); C.touchDay(); C.save(); location.hash = `#/go/p/${id}/${n}`; };
+// 这一步做完：打上完成标记，去下一步
+const advanceStep = (id, k) => {
+  const a = aiW(id); a[k] ||= today(); C.touchDay(); C.save();
+  const n = curSteps.findIndex(([, , , x]) => x === k) + 2;
+  location.hash = `#/go/p/${id}/${Math.min(n, curSteps.length)}`;
+};
 
 // ---------- 第 1 步：老师重点 + 书本纯朗读 ----------
 const pickSecs = (mdText, heads) => {
@@ -477,7 +489,7 @@ async function leadHtml(id) {
     const body = pickSecs(ln.md, ["💬 老师的一句话总结", "⚠️ 老师强调的考点", "🎯 老师的比喻和口诀"]);
     return `<div class="card fl-lead"><div class="fl-lead-h"><b>📌 听前看一眼</b><span class="small muted">友次老师讲这一节时强调的（从讲解视频整理）${ln.stress?.level ? ` · <span class="imp-tag imp ${ln.stress.level}" title="${esc(ln.stress.why || "")}">讲师强调 ${ln.stress.level}</span>` : ""}</span></div>
       <div class="md fl-clamp">${C.md(stripTs(body))}</div><button class="btn sm fl-more" hidden onclick="this.previousElementSibling.classList.remove('fl-clamp');this.remove()">展开全部 ▾</button>
-      <p class="small muted" style="margin:6px 0 0">完整的讲解课放在第 4 步，学完再纯音听一遍。</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">听完书本，下一步就看老师讲这一节（带画面）。</p></div>`;
   }
   return `<div class="card fl-lead"><div class="fl-lead-h"><b>📌 听前看一眼</b><span class="small muted">这一节老师没有单独讲，先抓住核心</span></div><div class="md">${C.md(one || "（这一节的讲义还没生成。）")}</div></div>`;
 }
@@ -485,7 +497,7 @@ const VIEWS = [["zh", "带译伴听"], ["ja", "纯日文"], ["ear", "纯听"]];
 const viewMode = () => { const v = localStorage.getItem("takken.flowView"); return VIEWS.some(([k]) => k === v) ? v : "zh"; };
 const furiOn = () => localStorage.getItem("takken.furi") === "1";
 const ruby = (rb) => rb.map((p) => (typeof p === "string" ? esc(p) : `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>`)).join("");
-async function step1View(id, box) {
+async function step1View(id, box, hasLec, M) {
   const p = C.P(id), a = aiW(id);
   box.innerHTML = `${await leadHtml(id)}
     <div class="card fl-player"><div class="row fl-pbar">
@@ -498,8 +510,8 @@ async function step1View(id, box) {
       <div class="transcript fl-tr" id="flTr"><div class="empty small">原文加载中…</div></div>
       <p class="small muted" style="margin:8px 0 0">点一句从那里播放；<b>问</b> = 问 AI 这句的词和语法（要连 AI），<b>✎</b> = 在这一句记笔记（快捷键 N）。原文由语音识别生成，已校对，以教材为准。</p>
       <div class="fl-ai-out md" id="flAsk" hidden></div></div>
-    <div class="row fl-foot"><span class="small muted" id="flS1">${a.s1 ? "✓ 已听完" : "播完会自动打勾；听懂了也可以直接往下"}</span><span class="spacer"></span><button class="btn primary" id="flNext1">听好了，看讲义 →</button></div>`;
-  $("#flNext1").onclick = () => advanceStep(id, "s1", 2);
+    <div class="row fl-foot"><span class="small muted" id="flS1">${a.s1 ? "✓ 已听完" : "播完会自动打勾；听懂了也可以直接往下"}</span><span class="spacer"></span><button class="btn primary" id="flNext1">${hasLec ? `听好了，看老师讲（约 ${lecMins(lecRange(id, M))} 分钟）→` : "听好了，看讲义 →"}</button></div>`;
+  $("#flNext1").onclick = () => advanceStep(id, "s1");
   // 老师重点真的超过一屏才折叠、显示「展开全部」
   const cl = box.querySelector(".fl-clamp");
   if (cl) { if (cl.scrollHeight > cl.clientHeight + 4) box.querySelector(".fl-more").hidden = false; else cl.classList.remove("fl-clamp"); }
@@ -532,7 +544,7 @@ async function step1View(id, box) {
   let last = -1;
   audio.onseeking = () => heard.reset();
   audio.onpause = () => { heard.reset(); flushProg(); };
-  audio.onended = () => { if (!a.s1) { a.s1 = today(); a.step = Math.max(a.step || 1, 2); C.save(); } $("#flS1").textContent = "✓ 已听完，可以看讲义了"; $("#flNext1").classList.add("pulse"); };
+  audio.onended = () => { if (!a.s1) { a.s1 = today(); C.save(); } $("#flS1").textContent = "✓ 已听完，可以往下了"; $("#flNext1").classList.add("pulse"); };
   audio.ontimeupdate = () => {
     const t = audio.currentTime, i = segs.findIndex((s) => t >= s.start && t < s.end);
     heard.tick(t, i, segs[i]?.start ?? t, segs[i]?.end ?? t, !audio.paused, audio.playbackRate);
@@ -589,13 +601,13 @@ async function step2View(id, box) {
   const lnHtml = ln?.md ? C.md(pickSecs(ln.md, ["🏠 老师举的例子", "🎯 老师的比喻和口诀"])).replace(/⏱(\d+:\d{2}:\d{2})/g, (_, t) => lecLink ? `<a class="lec-ts" href="${lecLink(hms(t))}" target="_blank" rel="noopener" title="实在想不通时，在 YouTube 打开那一段">▶ ${t.replace(/^0:/, "")}</a>` : "") : "";
   box.innerHTML = `<div class="card fl-explain"><div class="fl-lead-h"><b>📖 中文讲义</b><span class="small muted">对照刚才听的内容查漏；条文点开看原文</span></div>
       <div class="md" id="flExplain">${explain ? C.md(explain) : `<div class="empty">这一节的讲义还没生成。</div>`}</div></div>
-    ${lnHtml ? `<details class="card lec-notes fl-lecnotes"><summary><b>🎬 老师举的例子和比喻</b><span class="small muted">想不通时看；▶ 在 YouTube 打开那一段</span></summary><div class="md">${lnHtml}</div></details>` : ""}
+    ${lnHtml ? `<details class="card lec-notes fl-lecnotes"><summary><b>🎬 老师举的例子和比喻</b><span class="small muted">刚看过的老师课里的例子，想不通时回看；▶ 在 YouTube 打开那一段</span></summary><div class="md">${lnHtml}</div></details>` : ""}
     <div class="card fl-check" id="flCheck"></div>
     <div class="row fl-foot"><span class="spacer"></span><button class="btn primary" id="flNext2">去做题 →</button></div>`;
   C.linkLaws?.($("#flExplain"));
   const lnMd = box.querySelector(".fl-lecnotes .md"); if (lnMd) C.linkLaws?.(lnMd);
   if (explain) readTracker(id, () => box.isConnected && !document.hidden, $("#flExplain"));
-  $("#flNext2").onclick = () => advanceStep(id, "s2", 3);
+  $("#flNext2").onclick = () => advanceStep(id, "s2");
   if (C.ai()) mountUnderstand(id, $("#flCheck"));
   else mountCardCheck(id, $("#flCheck"));
 }
@@ -705,35 +717,36 @@ async function step3View(id, box, hasLec, M) {
     keyRun = null;
     const n = res.length, ok = res.filter(Boolean).length;
     const lecMin = lecMins(lecRange(id, M));
+    // 复听老师课：不排进流程，想听就点（默认带画面，可切纯音）
+    const again = () => hasLec ? `<a class="btn" href="#/go/p/${id}/2?again=1">🎓 再听一遍老师课（约 ${lecMin} 分钟）</a>` : "";
     $("#flRun").innerHTML = n ? `<div class="card fl-sum"><b>这一轮：${ok} / ${n} 对</b>${n - ok ? `<span class="small muted">　做错的真题按 1 → 3 → 7 天自动回到「防忘复习」</span>` : ""}</div>` : "";
     $("#flFin").innerHTML = a.done
-      ? `<div class="card fl-fin"><b>✓ 这一节主线已完成（${esc(a.done)}）</b><div class="row"><span class="spacer"></span>${hasLec ? `<a class="btn" href="#/go/p/${id}/4">🎧 讲师课</a>` : ""}<button class="btn primary" id="flGoOn">继续 →</button></div></div>`
-      : `<div class="card fl-fin"><button class="btn primary fl-go" id="flComplete">✓ 完成本节</button><p class="small muted">书本、讲义、真题都过了一遍，明天开始按 1、3、7、14、30、60 天复习。</p></div>`;
+      ? `<div class="card fl-fin"><b>✓ 这一节已学完（${esc(a.done)}）</b><div class="row"><span class="spacer"></span>${again()}<button class="btn primary" id="flGoOn">继续 →</button></div></div>`
+      : `<div class="card fl-fin"><button class="btn primary fl-go" id="flComplete">✓ 完成本节</button><p class="small muted">${hasLec ? "书本、老师课、讲义、真题" : "书本、讲义、真题"}都过了一遍，明天开始按 1、3、7、14、30、60 天复习。</p></div>`;
     const goOn = $("#flGoOn"); if (goOn) goOn.onclick = goNext;
     const cp = $("#flComplete");
     if (cp) cp.onclick = () => {
-      a.s3 ||= today(); a.done = today(); a.step = hasLec ? 4 : 3;
+      a.s3 ||= today(); a.done = today(); a.step = curSteps.length;
       completeAI(id); C.touchDay(); C.save();
-      $("#flFin").innerHTML = hasLec
-        ? `<div class="card fl-fin"><b>✓ 本节主线完成！</b><p>这一节有友次老师的讲解课（约 ${lecMin} 分钟），规则和真题都懂了，现在纯音听一遍最轻松。</p>
-            <div class="row fl-two"><a class="btn primary" href="#/go/p/${id}/4">🎧 现在纯音听老师讲这节（约 ${lecMin} 分钟）</a><button class="btn" id="flLater">先去下一节，放进「待听讲师课」稍后听</button></div></div>`
-        : `<div class="card fl-fin"><b>✓ 本节完成！</b><div class="row"><span class="spacer"></span><button class="btn primary" id="flGoOn2">继续 →</button></div></div>`;
-      ($("#flLater") || $("#flGoOn2")).onclick = goNext;
+      $("#flFin").innerHTML = `<div class="card fl-fin"><b>✓ 本节学完了！</b>${hasLec ? `<p class="small muted">想巩固可以再听一遍老师课；以后在「随身听 → 老师课复听」里也能找到。</p>` : ""}
+          <div class="row"><span class="spacer"></span>${again()}<button class="btn primary" id="flGoOn2">继续 →</button></div></div>`;
+      $("#flGoOn2").onclick = goNext;
     };
   };
   if (!info.items.length) return finish([]);
   keyRun = runItems(info.items, { box: $("#flRun"), title: "本节验收", onDone: finish });
 }
 
-// ---------- 第 4 步：讲师课纯音复听 ----------
-async function step4View(id, box, M) {
+// ---------- 老师课：带画面看（第一次是主线的第 2 步；?again=1 是学完后的复听）----------
+async function lecStepView(id, box, M) {
   const a = aiW(id), p = C.P(id), r = lecRange(id, M);
-  const from = new URLSearchParams(location.hash.split("?")[1] || "").get("from");
+  const qs = new URLSearchParams(location.hash.split("?")[1] || "");
+  const from = qs.get("from"), again = qs.get("again") === "1" || !!a.done; // 学完的节再来看 = 复听
   box.innerHTML = `<div class="card fl-lec">
-      <div class="fl-lead-h"><b>🎧 友次老师讲这一节（约 ${lecMins(r)} 分钟）· 纯音复听</b><span class="small muted">画面缩在角落防分心；老师画板书时点「显示画面」。要亮着屏幕听（YouTube 锁屏会停）。</span></div>
+      <div class="fl-lead-h"><b>🎓 友次老师讲这一节（约 ${lecMins(r)} 分钟）${again ? " · 复听" : ""}</b><span class="small muted">看着画面听（板书、图都在画面里）；字幕跟着走，可加中文。想边走边听点「收起画面」变成纯音小窗（YouTube 要亮着屏幕）。</span></div>
       <div id="flLecBox" class="fl-lecbox"></div></div>
-    <div class="row fl-foot"><span class="small muted" id="flLecSt">${a.lecDone ? `✓ 已听完（${esc(a.lecDone)}）` : "听完点右边打勾"}</span><span class="spacer"></span>
-      <button class="btn ${a.lecDone ? "" : "primary"}" id="flLecDone">${a.lecDone ? "继续 →" : "✓ 已听完"}</button></div>`;
+    <div class="row fl-foot"><span class="small muted" id="flLecSt">${again ? (a.lecAgain ? `上次复听：${esc(a.lecAgain)}` : "") : a.lecDone ? `✓ 已看过（${esc(a.lecDone)}）` : "看完点右边，去读讲义"}</span><span class="spacer"></span>
+      <button class="btn primary" id="flLecDone">${again ? "✓ 听完了" : a.lecDone ? "去读讲义 →" : "✓ 看完了，去读讲义 →"}</button></div>`;
   let ctl = null;
   const lb = $("#flLecBox");
   const notes = () => (p.tnotes || []).filter((x) => x.src === "lec");
@@ -757,13 +770,18 @@ async function step4View(id, box, M) {
     noted: () => new Set(notes().map((x) => x.seg)),
     getFix: () => p.lec || null, setFix: (x) => { if (x) p.lec = x; else delete p.lec; C.save(); },
     track: (n) => listenTracker(id, "v", n),
-  }).then((c) => { ctl = c; });
+  }).then((c) => {
+    ctl = c;
+    // 默认带画面：用小窗模式的大画面（大字当前句 + 播放 / ±10 秒按钮都在），「收起画面」一键变纯音小窗
+    lb.classList.add("lec-big");
+    const sh = lb.querySelector("#lecShow"); if (sh) sh.textContent = "收起画面（纯音）";
+  });
   // 听到 80% 也提示可以打勾
-  const tm = setInterval(() => { if (!box.isConnected) return clearInterval(tm); if (!a.lecDone && cover(C.P(id), "v") >= 0.8) $("#flLecSt").textContent = "已听了八成以上，可以打勾了"; }, 5000);
+  const tm = setInterval(() => { if (!box.isConnected) return clearInterval(tm); if (!again && !a.lecDone && cover(C.P(id), "v") >= 0.8) $("#flLecSt").textContent = "已看了八成以上，可以往下了"; }, 5000);
   $("#flLecDone").onclick = () => {
-    if (!a.lecDone) { a.lecDone = today(); C.touchDay(); C.save(); }
     ctl?.pause();
-    if (from === "walk") location.hash = "#/go/walk/lec"; else goNext();
+    if (again) { a.lecDone ||= today(); a.lecAgain = today(); C.touchDay(); C.save(); location.hash = from === "walk" ? "#/go/walk/lec" : `#/go/p/${id}/${curSteps.length}`; return; }
+    advanceStep(id, "lecDone");
   };
 }
 
@@ -818,6 +836,7 @@ async function viewReviewRun() {
     onDone: (res, why) => {
       keyRun = null;
       const d = dayRec(); if (why === "") d.revDone = 1; d.t = Date.now(); C.save(); // 只有自然做完才算今天复习完；「结束本轮」不锁死
+      if (why === "quit") try { localStorage.setItem(REV_SKIP, today()); } catch {} // 但这一次先跳过，去新课 / 真题推进
       const ok = res.filter(Boolean).length;
       box.innerHTML = `<div class="card fl-sum"><b>复习：${ok} / ${res.length} 对</b>${why === "time" ? `<p class="small muted">今天的复习时间到了（15 分钟），剩下的明天继续。</p>` : ""}
         ${[...deepIds].map((id) => `<div class="fl-deep"><p class="small">「${ja(POINT_BY_ID[id].title)}」连续两次复习出错，换个角度再考一次：</p><div class="fl-check" data-deep="${id}"></div></div>`).join("")}
@@ -865,14 +884,14 @@ async function viewProg() {
     if (!b.courses.length) return `<div class="card"><h2 style="margin:0">${esc(b.title)} <span class="small muted">待导入</span></h2></div>`;
     const pts = POINTS.filter((p) => p.book === b.id);
     const done = pts.filter((p) => mainDone(p.id)).length, lec = pts.filter((p) => lecRange(p.id, M)), lecD = lec.filter((p) => aiOf(p.id).lecDone).length;
-    return `<div class="card bk-${b.id}"><div class="row"><h2 style="margin:0">${esc(b.title)}</h2><span class="spacer"></span><span class="small">主线 <b>${done}/${pts.length}</b>　🎧 师课 <b>${lecD}/${lec.length}</b></span></div>
+    return `<div class="card bk-${b.id}"><div class="row"><h2 style="margin:0">${esc(b.title)}</h2><span class="spacer"></span><span class="small">学完 <b>${done}/${pts.length}</b>　🎓 老师课看过 <b>${lecD}/${lec.length}</b></span></div>
       ${b.courses.map((c) => `<div class="fl-course"><div class="small fl-course-t">第${c.n}コース ${ja(c.title)}</div><div class="fl-chips">${pts.filter((p) => p.course === c.n).map((p) => {
         const a = aiOf(p.id), hl = !!lecRange(p.id, M);
         const cls = a.done ? "done" : a.step ? "doing" : "";
-        return `<a class="fl-chip ${cls}" href="#/go/p/${p.id}" title="${esc(p.title)}${a.done ? ` · 主线完成 ${a.done}` : a.step ? ` · 学到第 ${a.step} 步` : ""}${hl ? (a.lecDone ? " · 师课已听" : " · 师课未听") : ""}"><span lang="ja">${esc(p.title)}</span>${hl ? `<i class="fl-lec ${a.lecDone ? "on" : ""}">🎧</i>` : ""}</a>`; }).join("")}</div></div>`).join("")}</div>`;
+        return `<a class="fl-chip ${cls}" href="#/go/p/${p.id}" title="${esc(p.title)}${a.done ? ` · 学完 ${a.done}` : a.step ? ` · 学到第 ${a.step} 步` : ""}${hl ? (a.lecDone ? " · 老师课已看" : " · 老师课未看") : ""}"><span lang="ja">${esc(p.title)}</span>${hl ? `<i class="fl-lec ${a.lecDone ? "on" : ""}">🎓</i>` : ""}</a>`; }).join("")}</div></div>`).join("")}</div>`;
   }).join("");
   $("#app").innerHTML = `<div class="fl-wrap"><h1>进度</h1>
-    <div class="legend small fl-legend"><span><i class="fl-chip done"></i> 主线完成（书 + 讲义 + 真题）</span><span><i class="fl-chip doing"></i> 学到一半</span><span><i class="fl-chip"></i> 未开始</span><span><i class="fl-lec on">🎧</i> 师课已听</span><span><i class="fl-lec">🎧</i> 师课未听</span></div>
+    <div class="legend small fl-legend"><span><i class="fl-chip done"></i> 学完</span><span><i class="fl-chip doing"></i> 学到一半</span><span><i class="fl-chip"></i> 未开始</span><span><i class="fl-lec on">🎓</i> 老师课看过</span><span><i class="fl-lec">🎓</i> 有老师课、还没看</span></div>
     ${html}</div>`;
 }
 
@@ -880,18 +899,19 @@ async function viewProg() {
 let walk = null; // { list, i }
 async function viewWalk(tab) {
   const M = await lecMapsAll();
-  const tabs = `<div class="seg fl-tabs"><a class="btn ${tab === "read" ? "on" : ""}" href="#/go/walk">📖 已学书本朗读连播</a><a class="btn ${tab === "lec" ? "on" : ""}" href="#/go/walk/lec">🎓 待听讲师课</a></div>`;
+  const tabs = `<div class="seg fl-tabs"><a class="btn ${tab === "read" ? "on" : ""}" href="#/go/walk">📖 已学书本朗读连播</a><a class="btn ${tab === "lec" ? "on" : ""}" href="#/go/walk/lec">🎓 老师课复听</a></div>`;
   if (tab === "lec") {
+    // 学完的、有老师课的节：没复听过的在前（按学完先后），复听过的按上次复听先后
     const all = POINTS.filter((p) => mainDone(p.id) && lecRange(p.id, M));
     const doneOn = (id) => aiOf(id).done || S().points[id]?.learnedOn || "";
-    const pend = all.filter((p) => !aiOf(p.id).lecDone).sort((x, y) => doneOn(x.id).localeCompare(doneOn(y.id)));
-    const doneL = all.filter((p) => aiOf(p.id).lecDone);
-    const row = (p) => `<div class="hrow fl-wrow"><span class="hl" style="flex:1">${ptName(p.id)}</span><span class="small muted">${lecMins(lecRange(p.id, M))} 分</span>${aiOf(p.id).lecDone ? `<span class="small fl-ok">✓ ${esc(aiOf(p.id).lecDone)}</span>` : ""}<a class="btn sm ${aiOf(p.id).lecDone ? "" : "primary"}" href="#/go/p/${p.id}/4?from=walk">🎧 听</a></div>`;
+    const key = (p) => (aiOf(p.id).lecAgain ? "1" + aiOf(p.id).lecAgain : "0" + doneOn(p.id));
+    all.sort((x, y) => key(x).localeCompare(key(y)));
+    const st = (a) => a.lecAgain ? `复听 ${esc(a.lecAgain)}` : a.lecDone ? `看过 ${esc(a.lecDone)}` : "还没看过";
+    const row = (p) => `<div class="hrow fl-wrow"><span class="hl" style="flex:1">${ptName(p.id)}</span><span class="small muted">${lecMins(lecRange(p.id, M))} 分</span><span class="small ${aiOf(p.id).lecDone ? "fl-ok" : "muted"}">${st(aiOf(p.id))}</span><a class="btn sm" href="#/go/p/${p.id}/2?again=1&from=walk">🎓 听</a></div>`;
     $("#app").innerHTML = `<div class="fl-wrap"><h1>🎧 随身听</h1>${tabs}
-      <div class="card"><h2 style="margin-top:0">待听（${pend.length} 节 · 约 ${pend.reduce((n, p) => n + lecMins(lecRange(p.id, M)), 0)} 分钟）</h2>
-      <p class="small muted" style="margin-top:0">主线学完的节按学完顺序排。讲师课是 YouTube，画面缩在角落，要亮着屏幕听。</p>
-      ${pend.map(row).join("") || `<div class="empty small">没有待听的。学完有讲师课的节会出现在这里。</div>`}</div>
-      ${doneL.length ? `<details class="card"><summary><b>已听完（${doneL.length}）</b></summary>${doneL.map(row).join("")}</details>` : ""}</div>`;
+      <div class="card"><h2 style="margin-top:0">老师课复听（${all.length} 节）</h2>
+      <p class="small muted" style="margin-top:0">学完的节都在这里，想巩固哪节点哪节；没复听过的排前面。默认带画面，可以「收起画面」变纯音小窗（要亮着屏幕）。</p>
+      ${all.map(row).join("") || `<div class="empty small">还没有。学完有老师课的节会出现在这里。</div>`}</div></div>`;
     return;
   }
   const src = localStorage.getItem("takken.walkSrc") || "7d";

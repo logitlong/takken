@@ -1,18 +1,18 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=9ec7e03d5c";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=2b7efac2ee";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=9ec7e03d5c";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=9ec7e03d5c";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=9ec7e03d5c";
-import { mountLecture } from "./lecture.js?v=9ec7e03d5c";
-import { fitBar } from "./toolbar.js?v=9ec7e03d5c";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=9ec7e03d5c";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=9ec7e03d5c";
-import { loadData } from "./store.js?v=9ec7e03d5c";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=9ec7e03d5c";
-import { streamClaude, testKey } from "./claudeapi.js?v=9ec7e03d5c";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=9ec7e03d5c";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=9ec7e03d5c";
-import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=9ec7e03d5c";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=2b7efac2ee";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=2b7efac2ee";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=2b7efac2ee";
+import { mountLecture } from "./lecture.js?v=2b7efac2ee";
+import { fitBar } from "./toolbar.js?v=2b7efac2ee";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=2b7efac2ee";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=2b7efac2ee";
+import { loadData } from "./store.js?v=2b7efac2ee";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=2b7efac2ee";
+import { streamClaude, testKey } from "./claudeapi.js?v=2b7efac2ee";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=2b7efac2ee";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=2b7efac2ee";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=2b7efac2ee";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };

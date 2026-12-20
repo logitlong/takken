@@ -2,8 +2,8 @@
 // 一节一棵树：中文讲义（### / #### / 列表）+ 老师怎么讲（带视频时间）+ 闪卡。不用另外生成，打开就有。
 // 两种看法是同一棵树：导图（markmap，快捷键照 iThoughts，和司法考试学习站一样）/ 大纲（照综合日语的 RemNote 式：一行一行折叠、卡片就在笔记里、「练这一支」）。
 // 每节课页右栏「导图」标签；整科 / 一门コース在 #/map/<科目>[/<コース>]。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=9ec7e03d5c";
-import { loadGen, loadData } from "./store.js?v=9ec7e03d5c";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=2b7efac2ee";
+import { loadGen, loadData } from "./store.js?v=2b7efac2ee";
 
 let C; // { P, esc, md, gradeCard(id, i, ok), lecSeek(t) }
 export function initMindmap(ctx) {
