@@ -1,19 +1,19 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=57ce775a06";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=7a22864357";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=57ce775a06";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=57ce775a06";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=57ce775a06";
-import { mountLecture } from "./lecture.js?v=57ce775a06";
-import { fitBar } from "./toolbar.js?v=57ce775a06";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=57ce775a06";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=57ce775a06";
-import { loadData } from "./store.js?v=57ce775a06";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=57ce775a06";
-import { streamClaude, testKey } from "./claudeapi.js?v=57ce775a06";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=57ce775a06";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=57ce775a06";
-import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=57ce775a06";
-import { initFontSize } from "./fontsize.js?v=57ce775a06";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=7a22864357";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=7a22864357";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=7a22864357";
+import { mountLecture } from "./lecture.js?v=7a22864357";
+import { fitBar } from "./toolbar.js?v=7a22864357";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=7a22864357";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=7a22864357";
+import { loadData } from "./store.js?v=7a22864357";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=7a22864357";
+import { streamClaude, testKey } from "./claudeapi.js?v=7a22864357";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=7a22864357";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=7a22864357";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=7a22864357";
+import { initFontSize } from "./fontsize.js?v=7a22864357";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -727,7 +727,7 @@ async function viewPoint(id, opts = {}) {
     $("#leftHint").hidden = true; $("#leftTools").hidden = m !== "lec"; $("#leftToolsA").hidden = m !== "audio";
     // 刚显示出来的工具条重新排一次（隐藏时量不到宽度）
     document.querySelectorAll(".left-tools:not([hidden]) .fit-bar").forEach((b) => b.dispatchEvent(new Event("fit")));
-    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, onNote: openNote, toolSlot: $("#leftTools"), track: (n) => listenTracker(id, "v", n),
+    if (m === "lec") { $("#audio")?.pause(); if (!cur.lecMounted) { cur.lecMounted = true; mountLecture($("#tab-lec"), id, { esc, ai: ENV.ai, walkToggle: true, subsPick: true, onNote: openNote, toolSlot: $("#leftTools"), track: (n) => listenTracker(id, "v", n),
       getFix: () => P(id).lec || null, setFix: (r) => { if (r) P(id).lec = r; else delete P(id).lec; save(); },
       onRemount: (c) => { if (cur?.id === id) cur.lec = c; }, onAsk: (i) => { const L = cur.lec; L.pause(); askLine("讲解视频", L.seg(i).t, (k) => L.seg(i + k)?.text); }, noted: () => notedSegs("lec") }).then((c) => { if (cur?.id === id) cur.lec = c; }); } }
     else cur.lec?.pause();
@@ -1087,6 +1087,15 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "n" && e.key !== "N") return;
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || !$("#tnList") || !(cur?.left === "lec" ? cur.lec : cur?.segments?.length)) return;
   e.preventDefault(); openNote();
+});
+
+// 快捷键 M：讲解视频切「🎧 随身听」（盖住画面、只看字幕）
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "m" && e.key !== "M") return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  const box = $("#tab-lec");
+  if (cur?.left !== "lec" || !box?.lecSetWalk || box.hidden) return;
+  e.preventDefault(); box.lecSetWalk(!box.classList.contains("lec-walk"));
 });
 
 // ----- 老师怎么讲（讲解视频整理）-----

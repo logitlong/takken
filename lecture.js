@@ -2,10 +2,10 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=57ce775a06";
-import { loadData } from "./store.js?v=57ce775a06";
-import { fitBar } from "./toolbar.js?v=57ce775a06";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=57ce775a06";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=7a22864357";
+import { loadData } from "./store.js?v=7a22864357";
+import { fitBar } from "./toolbar.js?v=7a22864357";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=7a22864357";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
@@ -79,10 +79,16 @@ export async function mountLecture(box, id, ctx) {
   const stopOn = localStorage.getItem("takken.lecStop") !== "0";
   const nextWith = POINTS.slice(POINTS.indexOf(pt) + 1).find((p) => p.book === pt.book && L.points[p.id]);
   box.classList.toggle("lec-mini", !!ctx.audioOnly);
+  // bare（AI 随身听的音乐播放器）：这里只放视频，字幕、按钮由外面自己画；靠 onTick / onEnd / onReady 和 ctl 联动
+  box.classList.toggle("lec-bare", !!ctx.bare);
   // walkToggle（AI 学习模式）：正常播放器 + 「🎧 随身听」开关——和司法站一样，画面盖住、播放器缩成顶上一条，字幕放大
   const walkOn = () => !!ctx.walkToggle && localStorage.getItem("takken.lecWalk") === "1";
   box.classList.toggle("lec-walk", walkOn());
   const ctlBtns = ctx.audioOnly || ctx.walkToggle;
+  // subsPick（传统模式）：字幕显示三选一——视频下面的大字（当前一句）/ 字幕列表 / 都显示，所有节通用
+  const SUBS_K = "takken.lecSubs", subsMode = () => { const v = localStorage.getItem(SUBS_K); return v === "cap" || v === "list" ? v : "both"; };
+  const applySubsMode = () => { if (!ctx.subsPick) return; for (const k of ["cap", "list", "both"]) box.classList.toggle(`lec-sub-${k}`, subsMode() === k); };
+  applySubsMode();
   box.innerHTML = `
     <div class="lec-video"><div id="ytp"></div>${ctx.walkToggle ? `<button class="lec-cover" id="lecCover" title="播放 / 暂停"><span>🎧</span><span class="small" id="lecCoverT">随身听</span></button>` : ""}</div>
     <div class="lec-cap" id="lecCap" aria-live="off"></div>
@@ -91,11 +97,12 @@ export async function mountLecture(box, id, ctx) {
     <div class="row lec-bar">
       ${ctx.walkToggle ? `<button class="btn sm ${walkOn() ? "on" : ""}" id="lecWalk" title="随身听：盖住画面只听声音，字幕放大（M）">${walkOn() ? "× 退出随身听" : "🎧 随身听"}</button>` : ""}
       ${ctlBtns ? `<button class="btn sm" id="lecPlay" title="播放 / 暂停">▶︎ / ❚❚</button><button class="btn sm" id="lecBack" title="后退 10 秒">−10 秒</button><button class="btn sm" id="lecFwd" title="前进 10 秒">+10 秒</button>` : ""}
+      ${ctx.subsPick ? `<span class="seg lec-subs" title="字幕显示：视频下面的大字（当前一句）/ 字幕列表 / 两个都显示">${[["cap", "大字"], ["list", "列表"], ["both", "都显示"]].map(([k, t]) => `<button class="btn sm ${subsMode() === k ? "on" : ""}" data-lsub="${k}">${t}</button>`).join("")}</span>` : ""}
       <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ <span id="lecNoteT">${fmt(r.start)}</span></button>
       <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
       ${glossToggleHtml()}
       <button class="btn sm lec-range" id="lecEditBtn"><span id="lecRange"></span> ✎</button>
-      <label class="small muted lec-chk" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn ? "checked" : ""}> 讲完停</label>
+      <label class="small muted lec-chk" title="播到本节结尾时自动暂停"><input type="checkbox" id="lecStop" ${stopOn || ctx.bare ? "checked" : ""}> 讲完停</label>
       <label class="small muted lec-chk" title="字幕跟着播放位置滚动"><input type="checkbox" id="lecFollow" checked> 跟随</label>
       ${ctx.audioOnly ? `<button class="btn sm" id="lecShow" title="老师画板书、需要看画面时点开">显示画面</button><button class="btn sm" id="lecList" title="展开本节字幕列表">字幕列表</button>` : ""}</div>
     <div class="lec-edit" id="lecEdit" hidden>
@@ -148,6 +155,9 @@ export async function mountLecture(box, id, ctx) {
     seg: (i) => L.segments[i],
     segAt: (t) => { let k = idx[0] ?? 0; for (const i of idx) if (L.segments[i].t <= t) k = i; return k; },
     mark: (set) => box.querySelectorAll("#ltr .line").forEach((l) => l.classList.toggle("has-note", set.has(Number(l.dataset.li)))),
+    range: () => ({ start: r.start, end: r.end }),
+    segIdx: () => idx.slice(),
+    setRate: (v) => player?.setPlaybackRate?.(Number(v)),
   };
   renderRange();
   onSubsChange(box, putGloss);
@@ -203,6 +213,12 @@ export async function mountLecture(box, id, ctx) {
     vs.onpointerup = () => { vs.onpointermove = vs.onpointerup = null; box.classList.remove("dragging"); if (f) localStorage.setItem("takken.lecLv", f.toFixed(3)); };
   };
   vs.ondblclick = () => { box.style.removeProperty("--lv"); box.style.removeProperty("--lt"); localStorage.removeItem("takken.lecLv"); };
+  if (ctx.subsPick) q(".lec-subs").onclick = (e) => {
+    const b = e.target.closest("[data-lsub]"); if (!b) return;
+    localStorage.setItem(SUBS_K, b.dataset.lsub); applySubsMode();
+    q(".lec-subs").querySelectorAll("[data-lsub]").forEach((x) => x.classList.toggle("on", x === b));
+    putCap(); q("#ltr .line.cur")?.scrollIntoView({ block: "center" });
+  };
   q("#lecStop").onchange = (e) => localStorage.setItem("takken.lecStop", e.target.checked ? "1" : "0");
   q("#lecNote").onclick = () => ctx.onNote();
   q("#lecGoOn").onclick = () => { armed = false; q("#lecEnd").hidden = true; player?.playVideo(); };
@@ -252,10 +268,11 @@ export async function mountLecture(box, id, ctx) {
     q("#lecNoteT").textContent = fmt(t);
     // 调整范围时不自动停，方便往后找
     if (!draft && ctl.playing() && armed && q("#lecStop").checked && t >= r.end) {
-      player.pauseVideo(); armed = false; q("#lecEnd").hidden = false;
+      player.pauseVideo(); armed = false; q("#lecEnd").hidden = false; ctx.onEnd?.();
     }
     const i = idx.find((k) => t >= L.segments[k].t && t < segEnd(k)) ?? -1;
     if (heard && !draft) { const k = idx.indexOf(i); heard.tick(t, k, i >= 0 ? L.segments[i].t : t, i >= 0 ? segEnd(i) : t, ctl.playing(), player.getPlaybackRate?.() || 1); }
+    ctx.onTick?.(t, i, ctl.playing());
     if (i === last) return;
     last = i;
     const tr = q("#ltr");
@@ -274,8 +291,8 @@ export async function mountLecture(box, id, ctx) {
       videoId: L.video, width: "100%", height: "100%",
       playerVars: { start: Math.floor(r.start), rel: 0, playsinline: 1, modestbranding: 1 },
       events: {
-        onReady: () => { ready = true; player.setPlaybackRate(Number(localStorage.getItem("rate") || 1)); if (pending != null) { ctl.seek(pending); pending = null; } },
-        onStateChange: (e) => { if (e.data === 1 && player.getCurrentTime() < r.end - 1) { armed = true; q("#lecEnd").hidden = true; } },
+        onReady: () => { ready = true; player.setPlaybackRate(Number(localStorage.getItem("rate") || 1)); if (pending != null) { ctl.seek(pending); pending = null; } ctx.onReady?.(); },
+        onStateChange: (e) => { if (e.data === 1) dispatchEvent(new CustomEvent("takken:media", { detail: { owner: ctx.owner || "page" } })); if (e.data === 1 && player.getCurrentTime() < r.end - 1) { armed = true; q("#lecEnd").hidden = true; } },
       },
     });
     timer = setInterval(tick, 300);

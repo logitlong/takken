@@ -14,14 +14,14 @@
 //   S.points[id].ai = { step: 当前第几步, s1 听书 / lecDone 老师课 / s2 讲义+自测 / s3 练：各步完成日期, done: 主线完成日期, lecAgain: 最近一次复听老师课, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
 //   S.flow = { cfg: { perDay: 每天新课节数, ox: 每天真题肢数, t }, "d:日期": { rev: 复习做了几项, revMs: 复习用时, revDone, ox: 真题推进做了几肢, t } }
 // 学习状态仍然写进原来的 status / review / daylog / kkLog / cardLog，统计页和「日语学习地图」照常算。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=57ce775a06";
-import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=57ce775a06";
-import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=57ce775a06";
-import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=57ce775a06";
-import { subsOf } from "./gloss.js?v=57ce775a06";
-import { mountLecture } from "./lecture.js?v=57ce775a06";
-import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=57ce775a06";
-import { pointNumbers } from "./extras.js?v=57ce775a06";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=7a22864357";
+import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=7a22864357";
+import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=7a22864357";
+import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=7a22864357";
+import { subsOf } from "./gloss.js?v=7a22864357";
+import { mountLecture } from "./lecture.js?v=7a22864357";
+import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=7a22864357";
+import { pointNumbers } from "./extras.js?v=7a22864357";
 
 let C; // app.js 注入：{ S, P, save, touchDay, today, addDays, esc, md, $, gradeCard, streamAI, ai, linkLaws, lawHtml, renderNav }
 export function initFlow(ctx) { C = ctx; }
@@ -155,6 +155,7 @@ export function viewFlow(parts) {
   const [a, b, c] = parts;
   resetAct();
   keyRun = null; // 换页时清掉上一页的键盘操作
+  document.documentElement.classList.remove("am-open");
   if (!a) return viewToday();
   if (a === "rev") return viewReviewRun();
   if (a === "p" && POINT_BY_ID[b]) return viewLesson(b, Number(c) || 0);
@@ -900,6 +901,31 @@ async function viewProg() {
 }
 
 // ================= 随身听 =================
+// 老师课列表（按コース分组；cur = 正在播的那节，高亮）
+function lecListHtml(M, shown, cur) {
+  const st = (p) => { const a = aiOf(p.id); return !mainDone(p.id) ? `<span class="small muted">未学</span>` : a.lecAgain ? `<span class="small fl-ok">复听 ${esc(a.lecAgain)}</span>` : a.lecDone ? `<span class="small fl-ok">看过 ${esc(a.lecDone)}</span>` : `<span class="small muted">学完 · 老师课没看</span>`; };
+  const row = (p) => `<a class="hrow fl-wrow ${p.id === cur ? "on" : ""}" href="#/go/walk/lec/${p.id}"><span class="hl" style="flex:1" lang="ja">${esc(p.title)}</span><span class="small muted">${lecMins(lecRange(p.id, M))} 分</span>${st(p)}<span class="btn sm">${p.id === cur ? "♪ 在播" : "🎓 听"}</span></a>`;
+  return [...new Set(shown.map((p) => `${p.book}:${p.course}`))].map((k) => { const ps = shown.filter((p) => `${p.book}:${p.course}` === k), p0 = ps[0];
+    return `<div class="fl-wgroup"><div class="small fl-course-t">${esc(p0.bookTitle)} 第${p0.course}コース <span lang="ja">${esc(p0.courseTitle)}</span></div>${ps.map(row).join("")}</div>`; }).join("");
+}
+// 电脑上（宽屏）播放器两种样子：平时贴在屏幕最底下的播放条（am-dock），点开铺满屏幕看歌词（am-full）；手机上不变
+// 纯 CSS 换排版、不挪 DOM（老师课的 YouTube 播放器挪位置会重新加载）
+const AM_UP = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>`;
+const AM_DOWN = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+function bindDock(am, onShow) {
+  const set = (on) => {
+    localStorage.setItem("takken.amFull", on ? "1" : "0");
+    am.classList.toggle("am-full", on); am.classList.toggle("am-dock", !on);
+    const x = am.querySelector(".am-x"); x.innerHTML = on ? AM_DOWN : AM_UP; x.title = on ? "收起（Esc）" : "展开歌词"; x.setAttribute("aria-label", x.title);
+    document.documentElement.classList.toggle("am-open", on);
+    requestAnimationFrame(() => onShow?.());
+  };
+  set(localStorage.getItem("takken.amFull") === "1");
+  am.querySelector(".am-x").onclick = () => set(!am.classList.contains("am-full"));
+  am.querySelector(".am-meta").onclick = () => { if (matchMedia("(min-width: 961px)").matches && !am.classList.contains("am-full")) set(true); };
+  return { esc: () => (am.classList.contains("am-full") ? (set(false), true) : false) };
+}
+
 // 播放器图标（Apple Music 风格的实心圆角图形）
 const AM_ICON = {
   play: `<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M7.5 4.8v14.4c0 .9 1 1.5 1.8 1l11.4-7.2a1.2 1.2 0 0 0 0-2L9.3 3.8c-.8-.5-1.8.1-1.8 1z"/></svg>`,
@@ -909,24 +935,313 @@ const AM_ICON = {
   back: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 9A8 8 0 1 1 4 12"/><path d="M4.2 4.6V9h4.4"/><text x="12.4" y="15.6" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="-apple-system,system-ui,sans-serif">10</text></svg>`,
   fwd: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.4 9A8 8 0 1 0 20 12"/><path d="M19.8 4.6V9h-4.4"/><text x="11.6" y="15.6" font-size="7.6" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="-apple-system,system-ui,sans-serif">10</text></svg>`,
 };
-// 随身听里单独听一节老师课：学没学都能听，不改这一节的学习步骤；学完的节听完记一次复听
-async function viewWalkLec(id) {
-  const M = await lecMapsAll(), r = lecRange(id, M), a = aiW(id), done = mainDone(id);
-  if (!r) { location.hash = "#/go/walk/lec"; return; }
-  $("#app").innerHTML = `<div class="fl-wrap fl-lesson">
-    <div class="crumbs small"><a href="#/go/walk/lec">🎧 随身听 · 老师课</a> › ${ptName(id)}<span class="spacer"></span>${done ? `<a class="small" href="#/go/p/${id}">这一节的学习页 →</a>` : ""}</div>
-    <h1 class="fl-title" lang="ja">${esc(POINT_BY_ID[id].title)}</h1>
-    <div class="card fl-lec"><div class="fl-lead-h"><b>🎓 友次老师讲这一节（约 ${lecMins(r)} 分钟）</b><span class="small muted">${done ? (a.lecAgain ? `上次复听：${esc(a.lecAgain)}` : "复听") : "这一节还没学：先听着熟悉，正式学的时候第 2 步还会再看。"}</span></div>
-      <div id="flLecBox" class="fl-lecbox"></div></div>
-    <div class="row fl-foot"><span class="spacer"></span><button class="btn primary" id="flLecDone">${done ? "✓ 听完了" : "← 回列表"}</button></div></div>`;
-  const lec = mountLecFor($("#flLecBox"), id);
-  $("#flLecDone").onclick = () => {
-    lec.ctl()?.pause();
-    if (done) { a.lecDone ||= today(); a.lecAgain = today(); C.touchDay(); C.save(); }
-    location.hash = "#/go/walk/lec";
-  };
+// ================= 常驻随身听 =================
+// 播放器放在页面外面的 #walkDock（body 末尾）：换页不停，看讲义、做题时照样在底下播；
+// 只有别处开始播放（朗读原文、讲解视频）时才自动退出，也可以点 × 关掉。
+//   电脑（≥961px）：所有页面底部同一条播放条（am-dock），点开铺满屏幕看歌词（am-full）
+//   手机：在随身听页面，播放器叠在页面里的占位块（#walkSlot）上，看起来就在页面里
+//         （老师课是 YouTube iframe，挪 DOM 位置会重新加载，所以只改定位不挪节点）；
+//         在别的页面缩成底部迷你条，点它回随身听
+let W = null; // { kind: "read"|"lec", key, href, src?, id?, audio?, playing(), destroy(), keys(e), collapse() }
+const WIDE = () => matchMedia("(min-width: 961px)").matches;
+function dockRoot() {
+  let d = document.getElementById("walkDock");
+  if (!d) {
+    d = document.createElement("div"); d.id = "walkDock"; document.body.append(d);
+    new ResizeObserver(() => placeDock()).observe(d);
+    new MutationObserver(() => placeDock()).observe(document.getElementById("app"), { childList: true }); // 换页（页面内容换掉）后重新摆
+    // 迷你条（手机、别的页面）：点播放键 / × 以外的地方回随身听
+    d.addEventListener("click", (e) => {
+      if (!W || !document.documentElement.classList.contains("walk-mini") || e.target.closest(".am-pp, .am-close")) return;
+      e.preventDefault(); e.stopPropagation(); location.hash = W.href;
+    }, true);
+  }
+  return d;
 }
-let walk = null; // { list, i }
+export function closeWalk() {
+  if (!W) return;
+  const w = W; W = null;
+  try { w.destroy(); } catch {}
+  const d = dockRoot(); d.innerHTML = "";
+  document.documentElement.classList.remove("am-open");
+  placeDock();
+}
+function placeDock() {
+  const d = dockRoot(), slot = document.getElementById("walkSlot"), html = document.documentElement;
+  const mine = !!(W && slot && slot.dataset.key === W.key);
+  const inline = mine && !WIDE();
+  d.classList.toggle("wd-inline", inline);
+  d.classList.toggle("wd-bar", !!W && !inline);
+  html.classList.toggle("has-walk", !!W);
+  html.classList.toggle("walk-mini", !!W && !inline && !WIDE());
+  if (slot) slot.style.height = inline ? `${d.offsetHeight}px` : "0px";
+  if (inline) { const r = slot.getBoundingClientRect(); Object.assign(d.style, { top: `${r.top + scrollY}px`, left: `${r.left + scrollX}px`, width: `${r.width}px` }); }
+  else Object.assign(d.style, { top: "", left: "", width: "" });
+}
+addEventListener("resize", () => placeDock());
+addEventListener("hashchange", () => W?.collapse?.());
+// 别处开始播放：朗读原文等 <audio>/<video>，或讲解视频（lecture.js 发 takken:media）→ 退出随身听
+document.addEventListener("play", (e) => { if (W && e.target instanceof HTMLMediaElement && e.target !== W.audio) closeWalk(); }, true);
+addEventListener("takken:media", (e) => { if (W && e.detail?.owner !== "walk") closeWalk(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && W && document.documentElement.classList.contains("am-open")) { e.preventDefault(); W.collapse?.(); } });
+const walkKeys = { keydown: (e) => W?.keys?.(e) ?? false };
+
+const ICON_X = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+const SENT_NAV = `<button class="am-btn fl-one-nav prev" data-w="sprev" title="上一句（↑）" aria-label="上一句"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="am-btn fl-one-nav next" data-w="snext" title="下一句（↓）" aria-label="下一句"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>`;
+const walkZh = () => localStorage.getItem("takken.walkZh") !== "0";
+const walkView = () => localStorage.getItem("takken.walkView") === "one" ? "one" : "all";
+const mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+
+// 两种播放器共用的外壳：art = 封面那一块的 HTML，speeds = 倍速选项，extra = 额外的开关（老师课的「画面」）
+function amShell({ cls = "", art, speeds, extra = "" }) {
+  return `<div class="am ${cls} am-dock">
+    <div class="am-head">${art}
+      <div class="am-meta"><div class="am-t" data-w="t" lang="ja"></div><div class="am-s" data-w="s"></div><div class="small muted am-msg" data-w="msg"></div></div></div>
+    <div class="fl-lyr-wrap" data-lv="${walkView()}"><div class="fl-lyr" data-w="lyr"><div class="empty small">加载中…</div></div>
+      <button class="btn sm fl-lyr-back" data-w="lback" hidden>↓ 回到当前句</button>${SENT_NAV}</div>
+    <div class="am-scrub"><div class="am-bar" data-w="bar" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0"><div class="am-fill" data-w="fill"></div></div>
+      <div class="am-times"><span data-w="cur">0:00</span><span data-w="rem">--:--</span></div></div>
+    <div class="am-ctl">
+      <button class="am-btn" data-w="prev" title="上一节" aria-label="上一节">${AM_ICON.prev}</button>
+      <button class="am-btn" data-w="back" title="后退 10 秒（←）" aria-label="后退 10 秒">${AM_ICON.back}</button>
+      <button class="am-btn am-pp" data-w="pp" title="播放 / 暂停（空格）" aria-label="播放">${AM_ICON.play}</button>
+      <button class="am-btn" data-w="fwd" title="前进 10 秒（→）" aria-label="前进 10 秒">${AM_ICON.fwd}</button>
+      <button class="am-btn" data-w="next" title="下一节" aria-label="下一节">${AM_ICON.next}</button></div>
+    <div class="am-foot">
+      <span class="am-seg" data-w="lv" title="字幕：全文滚动 / 只看当前一句"><button class="am-pill ${walkView() === "all" ? "on" : ""}" data-lv="all">全文</button><button class="am-pill ${walkView() === "one" ? "on" : ""}" data-lv="one">单句</button></span>
+      <select class="am-pill" data-w="rate" title="倍速">${speeds.map((s) => `<option value="${s}" ${s === Number(localStorage.getItem("rate") || 1) ? "selected" : ""}>${s}×</option>`).join("")}</select>
+      <button class="am-pill ${walkZh() ? "on" : ""}" data-w="zh" title="字幕下面显示中文">中文</button>
+      <button class="am-pill ${furiOn() ? "on" : ""}" data-w="furi" title="汉字上方显示假名">假名</button>${extra}
+      <button class="am-btn am-x"></button></div>
+    <button class="am-btn am-close" data-w="close" title="关闭随身听" aria-label="关闭随身听">${ICON_X}</button></div>`;
+}
+
+// 歌词 + 进度条 + 按钮的共用逻辑。src 提供：segs() → [{ i, t, text, zh?, rb? }]（i = 句号）、time()、dur 范围 { start, end }、
+// seek(t)、toggle()、playing()；返回 { paint, mark, drawBar, setPP, sentKeys }
+function amWire(root, src) {
+  const q = (k) => root.querySelector(`[data-w="${k}"]`);
+  const lyr = q("lyr"), back = q("lback"), bar = q("bar"), fill = q("fill"), pp = q("pp");
+  let last = null, hold = 0, drag = null, segs = [];
+  const lineHtml = (s) => `<div class="fl-ly" data-i="${s.i}"><div class="ja" lang="ja">${furiOn() && s.rb ? ruby(s.rb) : esc(s.text)}</div>${walkZh() && s.zh ? `<div class="zh">${esc(s.zh)}</div>` : ""}</div>`;
+  const center = (el, smooth) => lyr.scrollTo({ top: el.offsetTop - lyr.clientHeight / 2 + el.offsetHeight / 2, behavior: smooth ? "smooth" : "auto" });
+  const curIdx = () => { const t = src.time(); let k = -1; segs.forEach((s, j) => { if (s.t <= t + 0.05) k = j; }); return k; };
+  function mark(force = false) {
+    if (!segs.length) return;
+    const k = Math.max(0, curIdx()); // 开播前也先亮第一句（播放条、单句模式要有字）
+    if (k === last && !force) return;
+    last = k;
+    lyr.querySelectorAll(".fl-ly").forEach((el, j) => { el.classList.toggle("on", j === k); el.classList.toggle("past", j < k); });
+    const el = lyr.children[k];
+    if (el && Date.now() > hold && walkView() === "all") center(el, !force);
+  }
+  const paint = (list) => { if (list) segs = list; lyr.innerHTML = segs.length ? segs.map(lineHtml).join("") : `<div class="empty small">没有字幕。</div>`; last = null; mark(true); };
+  const userScroll = () => { if (walkView() === "one") return; hold = Date.now() + 5000; back.hidden = false; };
+  lyr.addEventListener("wheel", userScroll, { passive: true });
+  lyr.addEventListener("touchmove", userScroll, { passive: true });
+  back.onclick = () => { hold = 0; back.hidden = true; mark(true); };
+  lyr.onclick = (e) => { const l = e.target.closest(".fl-ly"); if (!l) return; hold = 0; back.hidden = true; const s = segs[[...lyr.children].indexOf(l)]; if (s) src.seek(s.t, true); };
+  const goSent = (d) => { if (!segs.length) return; const k = Math.min(segs.length - 1, Math.max(0, (last ?? 0) + d)); hold = 0; back.hidden = true; src.seek(segs[k].t, true); };
+  q("sprev").onclick = () => goSent(-1);
+  q("snext").onclick = () => goSent(1);
+  q("lv").onclick = (e) => {
+    const b = e.target.closest("[data-lv]"); if (!b) return;
+    localStorage.setItem("takken.walkView", b.dataset.lv);
+    q("lv").querySelectorAll("[data-lv]").forEach((x) => x.classList.toggle("on", x === b));
+    lyr.parentElement.dataset.lv = b.dataset.lv; hold = 0; back.hidden = true; mark(true);
+  };
+  q("zh").onclick = (e) => { localStorage.setItem("takken.walkZh", walkZh() ? "0" : "1"); e.currentTarget.classList.toggle("on", walkZh()); paint(); };
+  q("furi").onclick = (e) => { localStorage.setItem("takken.furi", furiOn() ? "0" : "1"); e.currentTarget.classList.toggle("on", furiOn()); paint(); };
+  // 进度条（细条，按住拖动变粗；左边已播、右边剩余）
+  function drawBar() {
+    const { start, end } = src.range(), len = Math.max(0, end - start), rel = Math.min(len, Math.max(0, (drag != null ? start + drag * len : src.time()) - start));
+    fill.style.width = len ? `${(rel / len) * 100}%` : "0%";
+    q("cur").textContent = mmss(rel); q("rem").textContent = len ? `-${mmss(len - rel)}` : "--:--";
+    bar.setAttribute("aria-valuemax", String(Math.round(len))); bar.setAttribute("aria-valuenow", String(Math.round(rel)));
+  }
+  const ratioAt = (e) => { const b = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)); };
+  bar.onpointerdown = (e) => { const { start, end } = src.range(); if (!(end > start)) return; bar.setPointerCapture(e.pointerId); bar.classList.add("drag"); drag = ratioAt(e); drawBar(); };
+  bar.onpointermove = (e) => { if (drag == null) return; drag = ratioAt(e); drawBar(); };
+  bar.onpointerup = bar.onpointercancel = () => { if (drag == null) return; const { start, end } = src.range(), t = start + drag * (end - start); drag = null; bar.classList.remove("drag"); src.seek(t); hold = 0; back.hidden = true; mark(true); };
+  bar.onkeydown = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); src.skip(e.key === "ArrowLeft" ? -10 : 10); } };
+  let shown = null;
+  const setPP = () => { const on = src.playing(); if (on === shown) return; shown = on; pp.innerHTML = on ? AM_ICON.pause : AM_ICON.play; pp.setAttribute("aria-label", on ? "暂停" : "播放"); src.onPP?.(on); };
+  pp.onclick = () => src.toggle();
+  q("back").onclick = () => src.skip(-10);
+  q("fwd").onclick = () => src.skip(10);
+  q("close").onclick = () => { closeWalk(); if (location.hash.startsWith("#/go/walk")) dispatchEvent(new HashChangeEvent("hashchange")); }; // 在随身听页面关掉 = 停下，重新摆一个没在播的
+  const tick = () => { if (!bar.isConnected) return; if (hold && Date.now() > hold) { hold = 0; back.hidden = true; mark(true); } else mark(); if (drag == null) drawBar(); setPP(); };
+  const keys = (e) => {
+    if (e.key === " ") { e.preventDefault(); src.toggle(); return true; }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); src.skip(e.key === "ArrowLeft" ? -10 : 10); return true; }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); goSent(e.key === "ArrowUp" ? -1 : 1); return true; }
+    return false;
+  };
+  const dock = bindDock(root.querySelector(".am"), () => { hold = 0; back.hidden = true; mark(true); });
+  return { paint, mark, drawBar, tick, setPP, keys, collapse: dock.esc, q };
+}
+
+// ---------- 书本朗读播放器 ----------
+function startRead(list, src, i0 = 0, auto = false) {
+  closeWalk();
+  const root = dockRoot();
+  root.innerHTML = amShell({ art: `<div class="am-art" data-w="art"></div>`, speeds: [0.8, 1, 1.25, 1.5] }) ;
+  root.querySelector(".am").insertAdjacentHTML("beforeend", `<audio preload="auto"></audio>`);
+  const audio = root.querySelector("audio");
+  let i = 0, segs = [], heard = null;
+  const rateNow = () => Number(ui.q("rate").value);
+  const ui = amWire(root, {
+    time: () => audio.currentTime || 0,
+    range: () => ({ start: 0, end: audio.duration || 0 }),
+    seek: (t, play) => { audio.currentTime = t + 0.01; if (play) audio.play().catch(() => {}); },
+    skip: (d) => { audio.currentTime = Math.min(audio.duration || 1e9, Math.max(0, audio.currentTime + d)); },
+    toggle: () => (audio.paused ? audio.play().catch(() => {}) : audio.pause()),
+    playing: () => !audio.paused,
+  });
+  ui.q("rate").onchange = () => { audio.playbackRate = rateNow(); localStorage.setItem("rate", String(rateNow())); };
+  // 预载：下一节的音频地址提前拿好（线上版要从仓库下载）。播完时同步换 src 并立刻 play()，
+  // 不在中间 await，iOS Safari 锁屏时才会接着播下一节
+  let pre = { i: -1, url: null };
+  const prefetch = (k) => { pre = { i: k, url: null }; if (list[k]) loadAudio(list[k].id).then((u) => { if (pre.i === k) pre.url = u; }).catch(() => {}); };
+  const hl = () => { const box = document.querySelector(`#app .fl-wlist[data-key="${CSS.escape(w.key)}"]`); box?.querySelectorAll(".fl-wi").forEach((a) => a.classList.toggle("on", Number(a.dataset.wi) === i)); };
+  const play = async (k, go = true) => {
+    if (k < 0 || k >= list.length || W !== w) return;
+    i = k; w.i = k;
+    const pt = list[k];
+    let url = pre.i === k ? pre.url : null;
+    if (!url) {
+      ui.q("msg").textContent = ENV.local ? "" : "音频下载中…";
+      url = await loadAudio(pt.id).catch(() => null);
+      if (W !== w || i !== k) return;
+    }
+    if (!url) { ui.q("msg").textContent = "这一节没有音频，跳过"; return play(k + 1, go); }
+    audio.src = url; audio.playbackRate = rateNow();
+    if (go) audio.play().catch(() => {});
+    // 下面都不急：界面、锁屏信息、歌词和播放记录
+    ui.q("msg").textContent = "";
+    ui.q("t").textContent = pt.title;
+    ui.q("s").innerHTML = `第${pt.course}コース <span lang="ja">${esc(pt.courseTitle)}</span> · ${k + 1} / ${list.length}`;
+    const art = ui.q("art"); art.innerHTML = `<b lang="ja">${esc(pt.bookTitle.slice(0, 1))}</b>`; art.dataset.book = pt.book; art.title = pt.bookTitle;
+    hl();
+    setMedia(pt, { previoustrack: () => play(i - 1), nexttrack: () => play(i + 1) });
+    segs = []; heard = null; ui.paint([]); ui.q("lyr").innerHTML = `<div class="empty small">歌词加载中…</div>`;
+    Promise.all([loadPoint(pt.id), subsOf(pt.id).catch(() => ({}))]).then(([d, sub]) => {
+      if (W !== w || i !== k) return;
+      const G = sub.gloss?.read, R = sub.furi?.read;
+      segs = d.segments || [];
+      heard = listenTracker(pt.id, "a", segs.length);
+      ui.paint(segs.map((s, j) => ({ i: j, t: s.start, text: s.text, zh: G?.[j]?.ja === s.text ? G[j].zh : "", rb: R?.[j]?.ja === s.text ? R[j].rb : null })));
+      ui.q("lyr").scrollTop = 0;
+    }).catch(() => { if (W === w && i === k) ui.q("lyr").innerHTML = `<div class="empty small">原文加载失败</div>`; });
+    prefetch(k + 1);
+  };
+  audio.onended = () => play(i + 1);
+  audio.onseeking = () => heard?.reset();
+  audio.onplay = () => ui.setPP();
+  audio.onpause = () => { ui.setPP(); heard?.reset(); flushProg(); };
+  audio.onloadedmetadata = () => ui.drawBar();
+  audio.ontimeupdate = () => {
+    const t = audio.currentTime, j = segs.findIndex((s) => t >= s.start && t < s.end);
+    heard?.tick(t, j, segs[j]?.start ?? t, segs[j]?.end ?? t, !audio.paused, audio.playbackRate);
+    ui.tick();
+  };
+  ui.q("prev").onclick = () => play(i - 1);
+  ui.q("next").onclick = () => play(i + 1);
+  const w = W = { kind: "read", key: `read:${src}`, src, href: "#/go/walk", audio, list, i: 0, play,
+    playing: () => !audio.paused, keys: ui.keys, collapse: ui.collapse,
+    destroy: () => { audio.ontimeupdate = audio.onended = audio.onpause = audio.onplay = null; audio.pause(); audio.removeAttribute("src"); try { audio.load(); } catch {} flushProg(); } };
+  play(i0, auto);
+  placeDock();
+  return w;
+}
+
+// ---------- 老师课播放器（YouTube 小窗当封面）----------
+function startLec(id, M, auto = false) {
+  closeWalk();
+  const pt = POINT_BY_ID[id], r0 = lecRange(id, M), a = aiW(id), done = mainDone(id), p = C.P(id);
+  const lsrc = localStorage.getItem("takken.walkLec") || "all";
+  const all = POINTS.filter((x) => lecRange(x.id, M) && (lsrc !== "done" || mainDone(x.id) || x.id === id));
+  const at = all.findIndex((x) => x.id === id), prevP = all[at - 1], nextP = all[at + 1];
+  const picOn = () => localStorage.getItem("takken.lecPic") === "1";
+  const root = dockRoot();
+  root.innerHTML = amShell({ cls: "am-lec", speeds: [0.8, 1, 1.25, 1.5, 1.75, 2],
+    art: `<div class="am-vid ${picOn() ? "pic" : ""}"><div class="fl-lecbox" data-w="lecbox"></div>
+      <button class="am-vcover bk-${pt.book}" data-w="cover" title="播放 / 暂停"><b lang="ja">${esc(pt.bookTitle.slice(0, 1))}</b><span data-w="covert">🎓 老师课</span></button></div>`,
+    extra: `<button class="am-pill ${picOn() ? "on" : ""}" data-w="pic" title="老师画板书时打开看画面">画面</button>` });
+  let ctl = null, ended = false;
+  const rg = () => ctl?.range() || { start: r0.start, end: r0.end };
+  const toggle = () => { if (!ctl) return; if (ctl.playing()) ctl.pause(); else if (ended) { ended = false; ctl.seek(rg().start); } else ctl.play(); };
+  const ui = amWire(root, {
+    time: () => ctl?.time() ?? r0.start,
+    range: rg,
+    seek: (t) => { if (!ctl) return; ended = false; ctl.seek(t, true); },
+    skip: (d) => { if (!ctl) return; const { start, end } = rg(); ctl.seek(Math.min(end - 1, Math.max(start, ctl.time() + d)), ctl.playing()); },
+    toggle, playing: () => !!ctl?.playing(),
+    onPP: (on) => { ui && (ui.q("covert").textContent = on ? "❚❚ 暂停" : "▶ 播放"); if (on) ended = false; },
+  });
+  ui.q("t").textContent = pt.title;
+  ui.q("s").innerHTML = `第${pt.course}コース <span lang="ja">${esc(pt.courseTitle)}</span> · 约 ${lecMins(r0)} 分钟 · ${at + 1} / ${all.length}`;
+  ui.q("msg").textContent = done ? (a.lecAgain ? `上次复听 ${a.lecAgain}` : "") : "还没学：先听着熟悉";
+  ui.q("cover").onclick = toggle;
+  ui.q("pic").onclick = (e) => { localStorage.setItem("takken.lecPic", picOn() ? "0" : "1"); e.currentTarget.classList.toggle("on", picOn()); root.querySelector(".am-vid").classList.toggle("pic", picOn()); };
+  ui.q("rate").onchange = (e) => { localStorage.setItem("rate", e.target.value); ctl?.setRate(e.target.value); };
+  const markDone = () => { if (done) { a.lecDone ||= today(); a.lecAgain = today(); C.touchDay(); C.save(); } };
+  // 换节：在老师课页面就跟着换页面，不在就只换底下的播放器
+  const go = (x, play) => {
+    if (!x) return;
+    const w2 = startLec(x.id, M, play);
+    if (location.hash.startsWith("#/go/walk/lec/")) location.hash = w2.href;
+  };
+  ui.q("prev").disabled = !prevP; ui.q("next").disabled = !nextP;
+  ui.q("prev").onclick = () => go(prevP, ctl?.playing());
+  ui.q("next").onclick = () => go(nextP, ctl?.playing());
+  const w = W = { kind: "lec", key: `lec:${id}`, id, href: `#/go/walk/lec/${id}`, audio: null,
+    playing: () => !!ctl?.playing(), keys: ui.keys, collapse: ui.collapse, markDone, pause: () => ctl?.pause(),
+    destroy: () => { try { ctl?.pause(); } catch {} } };
+  mountLecture(ui.q("lecbox"), id, {
+    esc, ai: false, bare: true, owner: "walk", onNote: () => {}, onAsk: () => {}, noted: () => new Set(),
+    getFix: () => p.lec || null, setFix: (x) => { if (x) p.lec = x; else delete p.lec; C.save(); },
+    track: (n) => listenTracker(id, "v", n),
+    onReady: () => { if (auto && W === w) ctl?.play(); },
+    onTick: () => { if (W === w) ui.tick(); },
+    onEnd: () => {
+      if (W !== w) return;
+      ended = true; markDone();
+      if (nextP) { ui.q("msg").textContent = "本节讲完了，接着下一节…"; setTimeout(() => { if (W === w && ended) go(nextP, true); }, 1500); }
+      else ui.q("msg").textContent = "本节讲完了。";
+    },
+  }).then((c) => {
+    if (W !== w || !c) return;
+    ctl = c;
+    const S0 = { gloss: null, furi: null };
+    const segsOf = (S) => ctl.segIdx().map((k) => { const s = ctl.seg(k), g = S.gloss?.lec?.[k], f = S.furi?.lec?.[k]; return { i: k, t: s.t, text: s.text, zh: g?.ja === s.text ? g.zh : "", rb: f?.ja === s.text ? f.rb : null }; });
+    ui.paint(segsOf(S0));
+    subsOf(id).then((S) => { if (W === w) ui.paint(segsOf(S)); }).catch(() => {});
+  });
+  placeDock();
+  return w;
+}
+
+// ---------- 页面：老师课（播放器在底下 / 手机叠在 #walkSlot 上）----------
+async function viewWalkLec(id) {
+  const M = await lecMapsAll(), done = mainDone(id);
+  if (!lecRange(id, M)) { location.hash = "#/go/walk/lec"; return; }
+  if (W?.key !== `lec:${id}`) startLec(id, M);
+  const lsrc = localStorage.getItem("takken.walkLec") || "all";
+  const all = POINTS.filter((x) => lecRange(x.id, M) && (lsrc !== "done" || mainDone(x.id) || x.id === id));
+  const tabs = `<div class="seg fl-tabs"><a class="btn" href="#/go/walk">📖 书本朗读</a><a class="btn on" href="#/go/walk/lec">🎓 老师课</a></div>`;
+  $("#app").innerHTML = `<div class="fl-wrap fl-walkpg">${tabs}
+    <div class="card fl-walk fl-music"><div class="walk-slot" id="walkSlot" data-key="lec:${id}"></div>
+      <div class="row fl-whint"><span class="small muted">点字幕从那句播；讲完这一节自动接下一节。换到别的页面也继续播，底下有播放条。YouTube 播放时屏幕要亮着。</span><span class="spacer"></span>
+        ${done ? `<a class="small" href="#/go/p/${id}">学习页 →</a><button class="btn sm" id="flLecDone">✓ 听完了</button>` : ""}</div>
+      <details class="fl-wq" ${localStorage.getItem("takken.walkQ") !== "0" ? "open" : ""}><summary><b>老师课列表</b> <span class="small muted">${all.length} 节</span></summary>${lecListHtml(M, all, id)}</details></div></div>`;
+  $("#app").querySelector(".fl-wq").ontoggle = (e) => localStorage.setItem("takken.walkQ", e.target.open ? "1" : "0");
+  if ($("#flLecDone")) $("#flLecDone").onclick = () => { if (W?.key === `lec:${id}`) { W.pause(); W.markDone(); } location.hash = "#/go/walk/lec"; };
+  keyRun = walkKeys;
+  placeDock();
+}
+
+// ---------- 页面：随身听（书本朗读 / 老师课列表）----------
 async function viewWalk(tab) {
   const M = await lecMapsAll();
   const tabs = `<div class="seg fl-tabs"><a class="btn ${tab === "read" ? "on" : ""}" href="#/go/walk">📖 书本朗读</a><a class="btn ${tab === "lec" ? "on" : ""}" href="#/go/walk/lec">🎓 老师课</a></div>`;
@@ -935,16 +1250,15 @@ async function viewWalk(tab) {
     const all = POINTS.filter((p) => lecRange(p.id, M));
     const lsrc = localStorage.getItem("takken.walkLec") || "all";
     const shown = lsrc === "done" ? all.filter((p) => mainDone(p.id)) : all;
-    const st = (p) => { const a = aiOf(p.id); return !mainDone(p.id) ? `<span class="small muted">未学</span>` : a.lecAgain ? `<span class="small fl-ok">复听 ${esc(a.lecAgain)}</span>` : a.lecDone ? `<span class="small fl-ok">看过 ${esc(a.lecDone)}</span>` : `<span class="small muted">学完 · 老师课没看</span>`; };
-    const row = (p) => `<a class="hrow fl-wrow" href="#/go/walk/lec/${p.id}"><span class="hl" style="flex:1" lang="ja">${esc(p.title)}</span><span class="small muted">${lecMins(lecRange(p.id, M))} 分</span>${st(p)}<span class="btn sm">🎓 听</span></a>`;
-    const groups = [...new Set(shown.map((p) => `${p.book}:${p.course}`))].map((k) => { const ps = shown.filter((p) => `${p.book}:${p.course}` === k), p0 = ps[0];
-      return `<div class="fl-wgroup"><div class="small fl-course-t">${esc(p0.bookTitle)} 第${p0.course}コース <span lang="ja">${esc(p0.courseTitle)}</span></div>${ps.map(row).join("")}</div>`; }).join("");
+    const groups = lecListHtml(M, shown, W?.kind === "lec" ? W.id : null);
     $("#app").innerHTML = `<div class="fl-wrap fl-walkpg">${tabs}
       <div class="card"><div class="row"><h2 style="margin:0">老师课</h2><span class="spacer"></span>
         <span class="seg"><button class="btn sm ${lsrc === "all" ? "on" : ""}" data-lsrc="all">全部 ${all.length} 节</button><button class="btn sm ${lsrc === "done" ? "on" : ""}" data-lsrc="done">学完的 ${all.filter((p) => mainDone(p.id)).length} 节</button></span></div>
-      <p class="small muted">想听哪节点哪节，没学的也能先听。默认带画面，点「🎧 随身听」（M）盖住画面、字幕放大（YouTube 要亮着屏幕）。</p>
+      <p class="small muted">想听哪节点哪节，没学的也能先听。换到别的页面也继续播；在别处播放朗读或讲解视频时，随身听会自动停下。</p>
       ${groups || `<div class="empty small">还没有学完的、有老师课的节。</div>`}</div></div>`;
     $("#app").querySelectorAll("[data-lsrc]").forEach((b) => b.onclick = () => { localStorage.setItem("takken.walkLec", b.dataset.lsrc); viewWalk("lec"); });
+    if (W) keyRun = walkKeys;
+    placeDock();
     return;
   }
   const src = localStorage.getItem("takken.walkSrc") || "7d";
@@ -954,175 +1268,37 @@ async function viewWalk(tab) {
   const listOf = (s) => s === "7d" ? learned.filter((p) => (aiOf(p.id).done || S().points[p.id]?.learnedOn || "") >= since)
     : s === "all" ? learned : s === "every" ? POINTS : POINTS.filter((p) => `${p.book}:${p.course}` === s);
   const courses = [...new Set(POINTS.map((p) => `${p.book}:${p.course}`))];
-  const list = listOf(src);
-  const zhOn = () => localStorage.getItem("takken.walkZh") !== "0";
+  const list = listOf(src), key = `read:${src}`;
   const qOpen = localStorage.getItem("takken.walkQ") !== "0";
-  const lyrView = () => localStorage.getItem("takken.walkView") === "one" ? "one" : "all";
   const srcSel = `<label class="small fl-src">范围<select class="btn sm" id="flSrc">
         <option value="7d" ${src === "7d" ? "selected" : ""}>最近 7 天学过的</option><option value="all" ${src === "all" ? "selected" : ""}>全部已学（${learned.length} 节）</option>
         <option value="every" ${src === "every" ? "selected" : ""}>全部 ${POINTS.length} 节（含没学的）</option>
         <optgroup label="选一个コース（学没学都行）">
         ${courses.map((k) => { const [b, n] = k.split(":"); const c = BOOK_BY_ID[b].courses.find((x) => x.n === Number(n)); const ps = POINTS.filter((p) => `${p.book}:${p.course}` === k), d = ps.filter((p) => mainDone(p.id)).length; return `<option value="${k}" ${src === k ? "selected" : ""}>${esc(BOOK_BY_ID[b].title)} 第${n}コース ${esc(c.title)}（${d}/${ps.length} 已学）</option>`; }).join("")}</optgroup>
 </select></label>`;
+  // 播放器：同一个范围的朗读在播 → 接着用；老师课在播 → 不打断，点列表里的节才换成朗读；否则准备好（不自动播）
+  const sameList = W?.kind === "read" && W.key === key && W.list.length === list.length;
+  if (list.length && !sameList && W?.kind !== "lec") startRead(list, src);
+  const lecOn = W?.kind === "lec";
   $("#app").innerHTML = `<div class="fl-wrap fl-walkpg">${tabs}
     <div class="card fl-walk fl-music">
-      ${list.length ? `<div class="am">
-        <div class="am-head"><div class="am-art" id="amArt"></div>
-          <div class="am-meta"><div class="am-t" id="flWT" lang="ja"></div><div class="am-s" id="flWS"></div><div class="small muted" id="flWMsg"></div></div></div>
-        <div class="fl-lyr-wrap" data-lv="${lyrView()}"><div class="fl-lyr" id="flLyr"><div class="empty small">选一节开始播放</div></div>
-          <button class="btn sm fl-lyr-back" id="flLyrBack" hidden>↓ 回到当前句</button>
-          <button class="am-btn fl-one-nav prev" id="flSPrev" title="上一句（↑）" aria-label="上一句"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button class="am-btn fl-one-nav next" id="flSNext" title="下一句（↓）" aria-label="下一句"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
-        <audio id="flWA" preload="auto"></audio>
-        <div class="am-scrub"><div class="am-bar" id="amBar" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0"><div class="am-fill" id="amFill"></div></div>
-          <div class="am-times"><span id="amCur">0:00</span><span id="amRem">--:--</span></div></div>
-        <div class="am-ctl">
-          <button class="am-btn" id="flPrev" title="上一节" aria-label="上一节">${AM_ICON.prev}</button>
-          <button class="am-btn" id="flBack" title="后退 10 秒（←）" aria-label="后退 10 秒">${AM_ICON.back}</button>
-          <button class="am-btn am-pp" id="flPP" title="播放 / 暂停（空格）" aria-label="播放">${AM_ICON.play}</button>
-          <button class="am-btn" id="flFwd" title="前进 10 秒（→）" aria-label="前进 10 秒">${AM_ICON.fwd}</button>
-          <button class="am-btn" id="flNextT" title="下一节" aria-label="下一节">${AM_ICON.next}</button></div>
-        <div class="am-foot">
-          <span class="am-seg" id="flLV" title="字幕：全文滚动 / 只看当前一句"><button class="am-pill ${lyrView() === "all" ? "on" : ""}" data-lv="all">全文</button><button class="am-pill ${lyrView() === "one" ? "on" : ""}" data-lv="one">单句</button></span>
-          <select class="am-pill" id="flWRate" title="倍速">${[0.8, 1, 1.25, 1.5].map((s) => `<option value="${s}" ${s === Number(localStorage.getItem("rate") || 1) ? "selected" : ""}>${s}×</option>`).join("")}</select>
-          <button class="am-pill ${zhOn() ? "on" : ""}" id="flWZh" title="歌词下面显示中文">中文</button>
-          <button class="am-pill ${furiOn() ? "on" : ""}" id="flWFuri" title="汉字上方显示假名">假名</button></div></div>
-        <details class="fl-wq" ${qOpen ? "open" : ""}><summary><b>播放列表</b> <span class="small muted">${list.length} 节</span></summary>
+      ${list.length ? `<div class="walk-slot" id="walkSlot" data-key="${esc(key)}"></div>
+        ${lecOn ? `<p class="small fl-whint">🎓 底下正在放老师课。点下面任意一节就换成书本朗读。</p>` : ""}
+        <details class="fl-wq" ${qOpen || lecOn ? "open" : ""}><summary><b>播放列表</b> <span class="small muted">${list.length} 节</span></summary>
         <div class="fl-wq-top">${srcSel}</div>
-        <div class="fl-wlist">${list.map((p, i) => `<a href="javascript:void 0" class="fl-wi" data-wi="${i}"><span class="small muted">${i + 1}</span> ${ptName(p.id)}${mainDone(p.id) ? "" : ` <span class="small muted">· 未学</span>`}</a>`).join("")}</div></details>`
+        <div class="fl-wlist" data-key="${esc(key)}">${list.map((p, i) => `<a href="javascript:void 0" class="fl-wi ${W?.key === key && W.i === i ? "on" : ""}" data-wi="${i}"><span class="small muted">${i + 1}</span> ${ptName(p.id)}${mainDone(p.id) ? "" : ` <span class="small muted">· 未学</span>`}</a>`).join("")}</div></details>`
       : `<div class="fl-wq-top">${srcSel}</div><div class="empty small">${learned.length ? "这个范围里没有已学的节，换一个范围。" : "还没有学完的节。可以在上面选「全部 92 节」或任意一个コース先听。"}</div>`}
-      ${list.length ? `<p class="small muted fl-whint">点字幕从那句重播；全文模式往上翻能找回刚才那句。播完自动下一节，锁屏也能继续。</p>` : ""}</div></div>`;
+      ${list.length ? `<p class="small muted fl-whint">点字幕从那句重播；全文模式往上翻能找回刚才那句。播完自动下一节，锁屏也能继续；换到别的页面也不停。</p>` : ""}</div></div>`;
   $("#flSrc").onchange = (e) => { localStorage.setItem("takken.walkSrc", e.target.value); viewWalk("read"); };
-  if (!list.length) return;
-  const audio = $("#flWA"); audioEl = audio;
-  const lyr = $("#flLyr"), backBtn = $("#flLyrBack"), pp = $("#flPP");
-  const rateNow = () => Number($("#flWRate").value);
-  $("#flWRate").onchange = () => { audio.playbackRate = rateNow(); localStorage.setItem("rate", String(rateNow())); };
-  $("#app").querySelector(".fl-wq").ontoggle = (e) => localStorage.setItem("takken.walkQ", e.target.open ? "1" : "0");
-  walk = { list, i: 0 };
-  let segs = [], G = null, R = null, heard = null, last = -1;
-  // ---- 歌词：当前句居中高亮，已播的变淡；自己翻动后 5 秒内不自动跟随，出「回到当前句」 ----
-  let hold = 0;
-  const lineHtml = (s, i) => {
-    const g = G?.[i], f = R?.[i];
-    const ja = furiOn() && f?.rb && f.ja === s.text ? ruby(f.rb) : esc(s.text);
-    return `<div class="fl-ly" data-i="${i}"><div class="ja" lang="ja">${ja}</div>${zhOn() && g?.zh && g.ja === s.text ? `<div class="zh">${esc(g.zh)}</div>` : ""}</div>`;
-  };
-  const paint = () => { lyr.innerHTML = segs.length ? segs.map(lineHtml).join("") : `<div class="empty small">这一节没有原文。</div>`; last = -1; mark(true); };
-  const center = (el, smooth = true) => lyr.scrollTo({ top: el.offsetTop - lyr.clientHeight / 2 + el.offsetHeight / 2, behavior: smooth ? "smooth" : "auto" });
-  const mark = (force = false) => {
-    const t = audio.currentTime, i = segs.findLastIndex((x) => x.start <= t + 0.05);
-    if (i === last && !force) return;
-    last = i;
-    const on = lyrView() === "one" ? Math.max(0, i) : i; // 单句模式开播前先显示第一句
-    lyr.querySelectorAll(".fl-ly").forEach((el) => { const k = Number(el.dataset.i); el.classList.toggle("on", k === on); el.classList.toggle("past", k < on); });
-    const el = lyr.querySelector(`[data-i="${Math.max(0, i)}"]`);
-    if (el && Date.now() > hold) center(el, !force);
-  };
-  const userScroll = () => { if (lyrView() === "one") return; hold = Date.now() + 5000; backBtn.hidden = false; };
-  // 单句模式：只看当前一句；‹ › 跳上一句 / 下一句（键盘 ↑ ↓，两种模式都能用）
-  const goSent = (d) => { if (!segs.length) return; const k = Math.min(segs.length - 1, Math.max(0, (last < 0 ? 0 : last) + d)); audio.currentTime = segs[k].start + 0.01; hold = 0; backBtn.hidden = true; mark(true); if (audio.paused) audio.play().catch(() => {}); };
-  $("#flSPrev").onclick = () => goSent(-1);
-  $("#flSNext").onclick = () => goSent(1);
-  $("#flLV").onclick = (e) => {
-    const b = e.target.closest("[data-lv]"); if (!b) return;
-    localStorage.setItem("takken.walkView", b.dataset.lv);
-    $("#flLV").querySelectorAll("[data-lv]").forEach((x) => x.classList.toggle("on", x === b));
-    lyr.parentElement.dataset.lv = b.dataset.lv; hold = 0; backBtn.hidden = true; mark(true);
-  };
-  lyr.addEventListener("wheel", userScroll, { passive: true });
-  lyr.addEventListener("touchmove", userScroll, { passive: true });
-  backBtn.onclick = () => { hold = 0; backBtn.hidden = true; mark(true); };
-  lyr.onclick = (e) => {
-    const l = e.target.closest(".fl-ly"); if (!l) return;
-    hold = 0; backBtn.hidden = true;
-    audio.currentTime = segs[Number(l.dataset.i)].start + 0.01; audio.play().catch(() => {});
-  };
-  $("#flWZh").onclick = (e) => { localStorage.setItem("takken.walkZh", zhOn() ? "0" : "1"); e.target.classList.toggle("on", zhOn()); paint(); };
-  $("#flWFuri").onclick = (e) => { localStorage.setItem("takken.furi", furiOn() ? "0" : "1"); e.target.classList.toggle("on", furiOn()); paint(); };
-  // 预载：下一节的音频地址提前拿好（线上版要从仓库下载）。播完时同步换 src 并立刻 play()，
-  // 不在中间 await，iOS Safari 锁屏时才会接着播下一节
-  let pre = { i: -1, url: null };
-  const prefetch = (i) => { pre = { i, url: null }; if (list[i]) loadAudio(list[i].id).then((u) => { if (pre.i === i) pre.url = u; }).catch(() => {}); };
-  const play = async (i, auto = true) => {
-    if (i < 0 || i >= list.length) return;
-    walk.i = i;
-    const pt = list[i];
-    let url = pre.i === i ? pre.url : null;
-    if (!url) {
-      $("#flWMsg").textContent = ENV.local ? "" : "音频下载中…";
-      url = await loadAudio(pt.id).catch(() => null);
-      if (!audio.isConnected || walk.i !== i) return;
-    }
-    if (!url) { $("#flWMsg").textContent = "这一节没有音频，跳过"; return play(i + 1, auto); }
-    audio.src = url; audio.playbackRate = rateNow();
-    if (auto) audio.play().catch(() => {});
-    // 下面都不急：界面、锁屏信息、歌词和播放记录
-    $("#flWMsg").textContent = "";
-    $("#app").querySelectorAll(".fl-wi").forEach((a) => a.classList.toggle("on", Number(a.dataset.wi) === i));
-    $("#flWT").textContent = pt.title;
-    $("#flWS").innerHTML = `第${pt.course}コース <span lang="ja">${esc(pt.courseTitle)}</span> · ${i + 1} / ${list.length}`;
-    $("#amArt").innerHTML = `<b lang="ja">${esc(pt.bookTitle.slice(0, 1))}</b>`;
-    $("#amArt").title = pt.bookTitle;
-    $("#amArt").dataset.book = pt.book;
-    drawBar(0, 0);
-    setMedia(pt, { previoustrack: () => play(walk.i - 1), nexttrack: () => play(walk.i + 1) });
-    segs = []; G = R = null; heard = null; hold = 0; backBtn.hidden = true;
-    lyr.innerHTML = `<div class="empty small">歌词加载中…</div>`;
-    Promise.all([loadPoint(pt.id), subsOf(pt.id).catch(() => ({}))]).then(([d, sub]) => {
-      if (walk.i !== i) return;
-      segs = d.segments || []; G = sub.gloss?.read; R = sub.furi?.read;
-      heard = listenTracker(pt.id, "a", segs.length); paint(); lyr.scrollTop = 0;
-    }).catch(() => { if (walk.i === i) lyr.innerHTML = `<div class="empty small">原文加载失败</div>`; });
-    prefetch(i + 1);
-  };
-  const syncPP = () => { pp.innerHTML = audio.paused ? AM_ICON.play : AM_ICON.pause; pp.setAttribute("aria-label", audio.paused ? "播放" : "暂停"); };
-  audio.onplay = syncPP;
-  // ---- Apple Music 式进度条：细条，按住拖动时变粗；左边已播、右边剩余 ----
-  const bar = $("#amBar"), fill = $("#amFill");
-  let drag = null;
-  const mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
-  function drawBar(t, dur) {
-    const r = dur ? Math.min(1, t / dur) : 0;
-    fill.style.width = `${r * 100}%`;
-    $("#amCur").textContent = mmss(t); $("#amRem").textContent = dur ? `-${mmss(dur - t)}` : "--:--";
-    bar.setAttribute("aria-valuemax", String(Math.round(dur || 0))); bar.setAttribute("aria-valuenow", String(Math.round(t)));
+  if (list.length) {
+    $("#app").querySelector(".fl-wq").ontoggle = (e) => localStorage.setItem("takken.walkQ", e.target.open ? "1" : "0");
+    $("#app").querySelector(".fl-wlist").onclick = (e) => {
+      const a = e.target.closest("[data-wi]"); if (!a) return;
+      const k = Number(a.dataset.wi);
+      if (W?.key === key) W.play(k); else { startRead(list, src, k, true); viewWalk("read"); }
+    };
   }
-  const ratioAt = (e) => { const b = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)); };
-  bar.onpointerdown = (e) => {
-    if (!audio.duration) return;
-    bar.setPointerCapture(e.pointerId); bar.classList.add("drag");
-    drag = ratioAt(e); drawBar(drag * audio.duration, audio.duration);
-  };
-  bar.onpointermove = (e) => { if (drag == null) return; drag = ratioAt(e); drawBar(drag * audio.duration, audio.duration); };
-  bar.onpointerup = bar.onpointercancel = () => {
-    if (drag == null) return;
-    audio.currentTime = drag * audio.duration; drag = null; bar.classList.remove("drag");
-    hold = 0; backBtn.hidden = true; mark(true);
-  };
-  bar.onkeydown = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); (e.key === "ArrowLeft" ? $("#flBack") : $("#flFwd")).click(); } };
-  audio.onloadedmetadata = () => drawBar(audio.currentTime, audio.duration);
-  audio.onended = () => play(walk.i + 1);
-  audio.onseeking = () => heard?.reset();
-  audio.onpause = () => { syncPP(); heard?.reset(); flushProg(); };
-  audio.ontimeupdate = () => {
-    const t = audio.currentTime, i = segs.findIndex((s) => t >= s.start && t < s.end);
-    heard?.tick(t, i, segs[i]?.start ?? t, segs[i]?.end ?? t, !audio.paused, audio.playbackRate);
-    if (drag == null) drawBar(t, audio.duration);
-    if (hold && Date.now() > hold) { hold = 0; backBtn.hidden = true; mark(true); return; }
-    mark();
-  };
-  pp.onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
-  $("#flBack").onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 10); };
-  $("#flFwd").onclick = () => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + 10); };
-  $("#flPrev").onclick = () => play(walk.i - 1);
-  $("#flNextT").onclick = () => play(walk.i + 1);
-  $("#app").querySelector(".fl-wlist").onclick = (e) => { const a = e.target.closest("[data-wi]"); if (a) play(Number(a.dataset.wi)); };
-  keyRun = { keydown(e) {
-    if (e.key === " ") { e.preventDefault(); pp.click(); return true; }
-    if (e.key === "ArrowLeft") { e.preventDefault(); $("#flBack").click(); return true; }
-    if (e.key === "ArrowRight") { e.preventDefault(); $("#flFwd").click(); return true; }
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); goSent(e.key === "ArrowUp" ? -1 : 1); return true; }
-    return false; } };
-  play(0, false);
+  if (W) keyRun = walkKeys;
+  placeDock();
 }
+
