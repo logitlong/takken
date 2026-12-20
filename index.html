@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#fff8f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1917" media="(prefers-color-scheme: dark)">
 <title>宅建学习站</title>
-<script>try{var t=localStorage.getItem("takken.theme");if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem("takken.mode")==="ai")document.documentElement.classList.add("mode-ai")}catch(e){}</script>
+<script>try{var t=localStorage.getItem("takken.theme");if(t)document.documentElement.dataset.theme=t;if(localStorage.getItem("takken.mode")==="ai")document.documentElement.classList.add("mode-ai");var z=localStorage.getItem("takken.zoom"),k=localStorage.getItem("takken.subK");if(z)document.documentElement.style.setProperty("--zoom",z);if(k)document.documentElement.style.setProperty("--sub-k",k)}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=2b7efac2ee">
+<link rel="stylesheet" href="style.css?v=57ce775a06">
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
@@ -25,6 +25,7 @@
       <span class="dot"></span><span class="txt">Claude 检查中…</span>
     </button>
     <a class="icon-btn" id="syncBtn" href="#/sync" title="同步"></a>
+    <button class="icon-btn fz-btn" id="fontBtn" title="字号：字幕 / 全站"></button>
     <button class="icon-btn" id="themeBtn" title="切换浅色 / 深色"></button>
     <button class="icon-btn" id="fsBtn" title="全屏（F）" hidden></button>
   </div>
@@ -32,6 +33,6 @@
 <main id="app"></main>
 <nav class="tabbar" id="tabbar"></nav>
 <div class="more-sheet" id="moreSheet" hidden></div>
-<script type="module" src="app.js?v=2b7efac2ee"></script>
+<script type="module" src="app.js?v=57ce775a06"></script>
 </body>
 </html>

@@ -2,17 +2,18 @@
 // 数据：data/lecture/<科目>.json（校对后的字幕 { video, segments: [{ t, text }] }，tools/lecture-fix.mjs 生成）
 //       data/lecture/<科目>.points.json（每节起止 { points: { id: { start, end } } }，tools/lecture-align.mjs 生成）
 // 视频不下载，直接嵌 YouTube 播放器，手机上也能看。
-import { POINTS, POINT_BY_ID } from "./toc.js?v=2b7efac2ee";
-import { loadData } from "./store.js?v=2b7efac2ee";
-import { fitBar } from "./toolbar.js?v=2b7efac2ee";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=2b7efac2ee";
+import { POINTS, POINT_BY_ID } from "./toc.js?v=57ce775a06";
+import { loadData } from "./store.js?v=57ce775a06";
+import { fitBar } from "./toolbar.js?v=57ce775a06";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=57ce775a06";
 
 const SPEEDS = [0.8, 1, 1.25, 1.5, 1.75, 2];
 const cache = {};
 async function lectureOf(book) {
   return (cache[book] ||= Promise.all([loadData(`lecture/${book}.json`), loadData(`lecture/${book}.points.json`)])
     .then(([lec, map]) => (lec?.segments?.length && map?.points ? { ...lec, points: map.points } : null))
-    .catch(() => null));
+    .catch(() => null)
+    .then((L) => { if (!L) delete cache[book]; return L; })); // 读不到不记住，下次（或点重试）重新读
 }
 export async function lectureRange(id) {
   const pt = POINT_BY_ID[id]; if (!pt) return null;
@@ -48,7 +49,12 @@ export async function mountLecture(box, id, ctx) {
   ctx.toolSlot?.replaceChildren();
   const L = await lectureOf(pt.book);
   if (!box.isConnected) return null;
-  if (!L) { box.innerHTML = `<div class="empty">${esc(pt.bookTitle)}的讲解视频还没导入。</div>`; return null; }
+  // 有コース的科目都有讲解视频数据；读不到一般是网络断了、本机服务没开或令牌失效，不是没导入
+  if (!L) {
+    box.innerHTML = `<div class="empty">读不到${esc(pt.bookTitle)}的讲解视频数据（网络断了，或本机服务没开）。<br><button class="btn sm" style="margin-top:8px">重试</button></div>`;
+    box.querySelector("button").onclick = () => mountLecture(box, id, ctx).then((c) => ctx.onRemount?.(c));
+    return null;
+  }
   const auto = L.points[id] || null;
   const url = (t) => `https://www.youtube.com/watch?v=${L.video}&t=${Math.floor(t)}s`;
   const remount = () => { clearInterval(timer); try { player?.destroy(); } catch {} return mountLecture(box, id, ctx).then((c) => ctx.onRemount?.(c)); };
@@ -73,13 +79,18 @@ export async function mountLecture(box, id, ctx) {
   const stopOn = localStorage.getItem("takken.lecStop") !== "0";
   const nextWith = POINTS.slice(POINTS.indexOf(pt) + 1).find((p) => p.book === pt.book && L.points[p.id]);
   box.classList.toggle("lec-mini", !!ctx.audioOnly);
+  // walkToggle（AI 学习模式）：正常播放器 + 「🎧 随身听」开关——和司法站一样，画面盖住、播放器缩成顶上一条，字幕放大
+  const walkOn = () => !!ctx.walkToggle && localStorage.getItem("takken.lecWalk") === "1";
+  box.classList.toggle("lec-walk", walkOn());
+  const ctlBtns = ctx.audioOnly || ctx.walkToggle;
   box.innerHTML = `
-    <div class="lec-video"><div id="ytp"></div></div>
+    <div class="lec-video"><div id="ytp"></div>${ctx.walkToggle ? `<button class="lec-cover" id="lecCover" title="播放 / 暂停"><span>🎧</span><span class="small" id="lecCoverT">随身听</span></button>` : ""}</div>
     <div class="lec-cap" id="lecCap" aria-live="off"></div>
     <div class="lec-grip" id="lecGrip" title="上下拖动：调视频和字幕各占多大（双击恢复）"></div>
     <div class="small muted" id="lecMsg"></div>
     <div class="row lec-bar">
-      ${ctx.audioOnly ? `<button class="btn sm" id="lecPlay" title="播放 / 暂停">▶︎ / ❚❚</button><button class="btn sm" id="lecBack" title="后退 10 秒">−10 秒</button><button class="btn sm" id="lecFwd" title="前进 10 秒">+10 秒</button>` : ""}
+      ${ctx.walkToggle ? `<button class="btn sm ${walkOn() ? "on" : ""}" id="lecWalk" title="随身听：盖住画面只听声音，字幕放大（M）">${walkOn() ? "× 退出随身听" : "🎧 随身听"}</button>` : ""}
+      ${ctlBtns ? `<button class="btn sm" id="lecPlay" title="播放 / 暂停">▶︎ / ❚❚</button><button class="btn sm" id="lecBack" title="后退 10 秒">−10 秒</button><button class="btn sm" id="lecFwd" title="前进 10 秒">+10 秒</button>` : ""}
       <button class="btn sm note-here" id="lecNote" title="看到不懂就点，会先暂停（快捷键 N）">✎ <span id="lecNoteT">${fmt(r.start)}</span></button>
       <select class="btn sm lec-rate" id="lecRate" title="播放速度">${SPEEDS.map((s) => `<option value="${s}" ${s === rate ? "selected" : ""}>${s}×</option>`).join("")}</select>
       ${glossToggleHtml()}
@@ -195,10 +206,23 @@ export async function mountLecture(box, id, ctx) {
   q("#lecStop").onchange = (e) => localStorage.setItem("takken.lecStop", e.target.checked ? "1" : "0");
   q("#lecNote").onclick = () => ctx.onNote();
   q("#lecGoOn").onclick = () => { armed = false; q("#lecEnd").hidden = true; player?.playVideo(); };
-  if (ctx.audioOnly) {
+  if (ctlBtns) {
     q("#lecPlay").onclick = () => (ctl.playing() ? ctl.pause() : ctl.play());
     q("#lecBack").onclick = () => ctl.seek(Math.max(r.start, ctl.time() - 10), ctl.playing());
     q("#lecFwd").onclick = () => ctl.seek(ctl.time() + 10, ctl.playing());
+  }
+  if (ctx.walkToggle) {
+    const setWalk = (on) => {
+      localStorage.setItem("takken.lecWalk", on ? "1" : "0");
+      box.classList.toggle("lec-walk", on);
+      const b = q("#lecWalk"); b.classList.toggle("on", on); b.textContent = on ? "× 退出随身听" : "🎧 随身听";
+      box.querySelector(".transcript .line.on")?.scrollIntoView({ block: "center" });
+    };
+    q("#lecWalk").onclick = () => setWalk(!box.classList.contains("lec-walk"));
+    q("#lecCover").onclick = () => (ctl.playing() ? ctl.pause() : ctl.play());
+    box.lecSetWalk = setWalk; // 给键盘 M 用
+  }
+  if (ctx.audioOnly) {
     q("#lecShow").onclick = (e) => { const on = box.classList.toggle("lec-big"); e.target.textContent = on ? "收起画面" : "显示画面"; };
     q("#lecList").onclick = (e) => { const on = box.classList.toggle("lec-list"); e.target.textContent = on ? "收起字幕" : "字幕列表"; };
   }
