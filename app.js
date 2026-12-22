@@ -1,19 +1,19 @@
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=7a22864357";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID, EXAM_DATE, DOJO_URL, DOJO_FIELDS, EXAM_TOTAL, PASS_HINT } from "./toc.js?v=67bceeef83";
 import { ENV, DEFAULT_REPO, detectEnv, probeLocalAI, localNetPermission, apiKey, setApiKey, useApiFallback, ghCfg, setGhCfg, testToken, clearContentCache, loadPoint, loadAudio as fetchAudio, loadGen,
-  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=7a22864357";
-import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=7a22864357";
-import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=7a22864357";
-import { mountLecture } from "./lecture.js?v=7a22864357";
-import { fitBar } from "./toolbar.js?v=7a22864357";
-import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=7a22864357";
-import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=7a22864357";
-import { loadData } from "./store.js?v=7a22864357";
-import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=7a22864357";
-import { streamClaude, testKey } from "./claudeapi.js?v=7a22864357";
-import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=7a22864357";
-import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=7a22864357";
-import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=7a22864357";
-import { initFontSize } from "./fontsize.js?v=7a22864357";
+  loadLocalState, writeLocalState, stamp, stampBaseline, sync, syncNow } from "./store.js?v=67bceeef83";
+import { initKK, viewKK, viewBook, viewRun, viewWrong, viewDoubt, viewMock, fillPointCard, wrongKeys, dueWrongKeys, startDueWrong, startQ, lawChangeQs, predictScore, bookAccuracy, kkTotals, kkToday, lastMock, courseAccuracy, pointInfo, heat } from "./quiz.js?v=67bceeef83";
+import { initLearn, viewTerms, viewCompare, viewTraps } from "./learn.js?v=67bceeef83";
+import { mountLecture } from "./lecture.js?v=67bceeef83";
+import { fitBar } from "./toolbar.js?v=67bceeef83";
+import { initProgress, setStatus, rate, listenTracker, readTracker, touched, addQuiz, ST_LABEL, isStudied, cover, step1, step2, accOf, masteryLeft, STEP1, READ_MIN, flush as flushProg } from "./progress.js?v=67bceeef83";
+import { subsOf, glossToggleHtml, applySubs, bindSubsToggle, onSubsChange } from "./gloss.js?v=67bceeef83";
+import { loadData } from "./store.js?v=67bceeef83";
+import { SYSTEM, EXPLAIN_PROMPT, CARDS_PROMPT, UNDERSTAND_RULES, composePrompt, lectureSlice } from "./prompt.js?v=67bceeef83";
+import { streamClaude, testKey } from "./claudeapi.js?v=67bceeef83";
+import { initMindmap, mountPointMap, viewMindmap } from "./mindmap.js?v=67bceeef83";
+import { initExtras, lawHtml, linkLaws, viewNums, pointNumbers, viewLawChange, trendCard, mountTrend } from "./extras.js?v=67bceeef83";
+import { initFlow, viewFlow, isAI, bindModeBtn, flowBusy, FLOW_NAV, flowNavKey } from "./flow.js?v=67bceeef83";
+import { initFontSize } from "./fontsize.js?v=67bceeef83";
 
 // ---------------- 状态 ----------------
 let S = { points: {}, stuck: [], days: {}, stuckDel: [] };
@@ -1326,7 +1326,7 @@ async function apiPrompt({ pointId, history = [], notes = "", kind }) {
   // 材料部分固定不变（加缓存），之前的对话 + 这次的问题放后面
   let cut = full.indexOf("\n\n【之前的对话】");
   if (cut < 0) cut = full.lastIndexOf("\n\n【学生现在说】");
-  return { material: full.slice(0, cut), rest: full.slice(cut + 2), effort: "medium" }; // 固定中等（API 模式也是 Opus 5.5）
+  return { material: full.slice(0, cut), rest: full.slice(cut + 2), effort: "medium" }; // 固定中等（API 模式也用最新的 Opus）
 }
 async function streamAI(body, onText) {
   if (ENV.aiMode === "api") {

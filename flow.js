@@ -14,14 +14,14 @@
 //   S.points[id].ai = { step: 当前第几步, s1 听书 / lecDone 老师课 / s2 讲义+自测 / s3 练：各步完成日期, done: 主线完成日期, lecAgain: 最近一次复听老师课, qa: 最近一轮理解自测对话, miss: 复习连续出错次数 }
 //   S.flow = { cfg: { perDay: 每天新课节数, ox: 每天真题肢数, t }, "d:日期": { rev: 复习做了几项, revMs: 复习用时, revDone, ox: 真题推进做了几肢, t } }
 // 学习状态仍然写进原来的 status / review / daylog / kkLog / cardLog，统计页和「日语学习地图」照常算。
-import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=7a22864357";
-import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=7a22864357";
-import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=7a22864357";
-import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=7a22864357";
-import { subsOf } from "./gloss.js?v=7a22864357";
-import { mountLecture } from "./lecture.js?v=7a22864357";
-import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=7a22864357";
-import { pointNumbers } from "./extras.js?v=7a22864357";
+import { BOOKS, BOOK_BY_ID, POINTS, POINT_BY_ID } from "./toc.js?v=67bceeef83";
+import { ENV, loadPoint, loadAudio, loadGen, loadData } from "./store.js?v=67bceeef83";
+import { kkDB, recordAnswer, triedKeys, dueWrongKeys, isRight, ansText, lawText } from "./quiz.js?v=67bceeef83";
+import { listenTracker, readTracker, addTime, completeAI, rate, isStudied, cover, flush as flushProg } from "./progress.js?v=67bceeef83";
+import { subsOf } from "./gloss.js?v=67bceeef83";
+import { mountLecture } from "./lecture.js?v=67bceeef83";
+import { p2Status, p2Prompt, P2_DOC } from "./p2check.js?v=67bceeef83";
+import { pointNumbers } from "./extras.js?v=67bceeef83";
 
 let C; // app.js 注入：{ S, P, save, touchDay, today, addDays, esc, md, $, gradeCard, streamAI, ai, linkLaws, lawHtml, renderNav }
 export function initFlow(ctx) { C = ctx; }

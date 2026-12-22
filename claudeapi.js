@@ -1,7 +1,19 @@
 // 手机 / 没开本机服务时：浏览器直接调用 Claude API（用这台设备上保存的 API Key，按量计费）。
 // 没用官方 SDK：这个网站没有打包步骤，从 CDN 加载 SDK 等于让第三方脚本碰到 API Key，所以直接用 fetch。
 const URL_ = "https://api.anthropic.com/v1/messages";
-export const API_MODEL = "claude-opus-5-5";
+const API_MODEL = "claude-opus-5-5"; // 查不到最新版、或最新版用不了时用它（确认过能用）
+
+// 最新的 Opus：问 API 有哪些模型（免费，新的排在前面），记一天
+async function latestOpus(key) {
+  try { const c = JSON.parse(localStorage.getItem("api-model") || "null"); if (c && Date.now() - c.at < 864e5) return c.id; } catch {}
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/models?limit=100", { headers: headers(key) });
+    const id = (await res.json()).data.find((m) => m.line === "opus" && m.lifecycle === "active")?.id;
+    if (id) { remember(id); return id; }
+  } catch {}
+  return API_MODEL;
+}
+const remember = (id) => { try { localStorage.setItem("api-model", JSON.stringify({ id, at: Date.now() })); } catch {} };
 
 function headers(key) {
   return {
@@ -26,7 +38,7 @@ function errText(status, j) {
 // 流式调用。system：系统提示；material：这一节的材料（不变的部分，加缓存）；rest：对话和这次的问题
 export async function streamClaude({ key, system, material, rest, effort = "medium" }, onText) {
   const body = {
-    model: API_MODEL,
+    model: await latestOpus(key),
     max_tokens: 64000,
     stream: true,
     fallbacks: "default", // 被安全分类器误拒时，服务器自动换模型重答
@@ -39,7 +51,13 @@ export async function streamClaude({ key, system, material, rest, effort = "medi
     ] }],
   };
   let text = "";
-  const res = await fetch(URL_, { method: "POST", headers: headers(key), body: JSON.stringify(body) });
+  const ask = () => fetch(URL_, { method: "POST", headers: headers(key), body: JSON.stringify(body) });
+  let res = await ask();
+  // 新版不接受这样的请求：退回确认过能用的版本再问一次，今天都用它
+  if ((res.status === 400 || res.status === 404) && body.model !== API_MODEL) {
+    const j = await res.clone().json().catch(() => null);
+    if (!/credit balance/i.test(j?.error?.message || "")) { body.model = API_MODEL; res = await ask(); if (res.ok) remember(API_MODEL); }
+  }
   if (!res.ok) {
     let j = null; try { j = await res.json(); } catch {}
     return `⚠️ ${errText(res.status, j)}`;
